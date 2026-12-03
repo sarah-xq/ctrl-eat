@@ -18,4 +18,50 @@
     <Compile Remove="CtrlEat.Tests/**/*.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="src\Recipe.Api\Controllers\RecipesController.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\ClientCredentialsIngredientTokenProvider.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\HttpIngredientClient.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\IIngredientAccessTokenProvider.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\IIngredientClient.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\IngredientDependencyException.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\IngredientLookup.cs" />
+    <Compile Include="src\Recipe.Api\Dependencies\RecipeDependencyOptions.cs" />
+    <Compile Include="src\Recipe.Api\DependencyExceptionHandler.cs" />
+    <Compile Include="src\Recipe.Api\DTOs\RecipeRequests.cs" />
+    <Compile Include="src\Recipe.Api\DTOs\RecipeResponse.cs" />
+    <Compile Include="src\Recipe.Api\Program.cs" />
+    <Compile Include="src\Recipe.Api\Services\RecipeService.cs" />
+    <Compile Include="src\Recipe.Data\Configurations\RecipeIngredientRecordConfiguration.cs" />
+    <Compile Include="src\Recipe.Data\Configurations\RecipeRecordConfiguration.cs" />
+    <Compile Include="src\Recipe.Data\DesignTimeRecipeDbContextFactory.cs" />
+    <Compile Include="src\Recipe.Data\Entities\RecipeIngredientRecord.cs" />
+    <Compile Include="src\Recipe.Data\Entities\RecipeRecord.cs" />
+    <Compile Include="src\Recipe.Data\Migrations\20261205090000_InitialRecipes.cs" />
+    <Compile Include="src\Recipe.Data\RecipeDbContext.cs" />
+    <Compile Include="src\Recipe.Data\Repositories\IRecipeRepository.cs" />
+    <Compile Include="src\Recipe.Data\Repositories\RecipeRepository.cs" />
+    <Compile Include="src\Recipe.Domain\Entities\Recipe.cs" />
+    <Compile Include="src\Recipe.Domain\Entities\RecipeIngredient.cs" />
+    <Compile Include="tests\Recipe.ApiTests\IngredientDependencyClientTests.cs" />
+    <Compile Include="tests\Recipe.ApiTests\RecipesApiTests.cs" />
+    <Compile Include="tests\Recipe.DataTests\RecipeRepositoryTests.cs" />
+    <Compile Include="tests\Recipe.DataTests\TemporaryRecipeDatabase.cs" />
+    <Compile Include="tests\Recipe.UnitTests\RecipeTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="src\Recipe.Api\appsettings.json" />
+    <Content Include="src\Recipe.Api\Properties\launchSettings.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="src\Recipe.Api\Recipe.Api.csproj" />
+    <None Include="src\Recipe.Data\Recipe.Data.csproj" />
+    <None Include="src\Recipe.Domain\Recipe.Domain.csproj" />
+    <None Include="tests\Recipe.ApiTests\Recipe.ApiTests.csproj" />
+    <None Include="tests\Recipe.DataTests\Recipe.DataTests.csproj" />
+    <None Include="tests\Recipe.UnitTests\Recipe.UnitTests.csproj" />
+  </ItemGroup>
+
 </Project>
