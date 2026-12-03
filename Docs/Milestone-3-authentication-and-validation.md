@@ -6,10 +6,12 @@ Evidence snapshot: November 10, 2026. This document records configurations and p
 
 - Resource owner: the signed-in CtrlEat account holder.
 - Authorization server: Keycloak in the local development demo (`http://localhost:8082/realms/ctrl-eat`).
-- Clients: React/Vite `User.Client` (`ctrleat-client`) and ASP.NET Core Razor Pages `DailyMealPlan.Client` (`ctrleat-mealplans-client`), with authorization-code plus PKCE. Zachary's Razor frontend also documents PKCE in `src/CtrlEat.RazorClient/OIDC-SETUP.md`; confirm provider registration separately.
-- Resource servers: standalone User, DailyMealPlan, StorageLocation and GroceryList ASP.NET Core APIs.
+- Clients: React/Vite `User.Client` (`ctrleat-client`) and ASP.NET Core Razor Pages `DailyMealPlan.Client` (`ctrleat-mealplans-client`) remain public authorization-code + PKCE clients. `CtrlEat.RazorClient` uses confidential client `ctrleat-razor-client`, authorization-code + PKCE, and an externally supplied client secret.
+- Resource servers: standalone User, DailyMealPlan, StorageLocation, GroceryList, Ingredient, and Recipe ASP.NET Core APIs.
 - API JWT bearer configuration validates signing key/signature, issuer, audience and lifetime, requires `iss` and `sub`, and enforces named policies with explicit scopes. User and DailyMealPlan map account ownership from validated issuer/subject rather than caller-supplied IDs.
-- User API audience: `ctrleat-users`; Daily Meal Plan audience: `ctrleat-mealplans`. Storage and Grocery audience values depend on `Authentication:Audience` configuration and require owner confirmation.
+- The local authority is `http://localhost:8082/realms/ctrl-eat`. API audiences and named policies are: User `ctrleat-users` (`users.read`, `users.write`); DailyMealPlan `ctrleat-mealplans` (`daily-meal-plans.read`, `daily-meal-plans.write`); StorageLocation `ctrleat-storage-locations` (`storage-locations.read`, `storage-locations.write`); GroceryList `ctrleat-grocery-lists` (`grocery-lists.read`, `grocery-lists.write`); Ingredient `ctrleat-ingredients` (`ingredients.read`, `ingredients.write`); Recipe `ctrleat-recipes` (`recipes.read`, `recipes.write`).
+- The Razor client requests only StorageLocation and GroceryList permissions today. Ingredient and Recipe scopes/audience mappings are assigned as optional client scopes for future frontend work.
+- Confidential backend clients are `ctrleat-storage-locations-service`, `ctrleat-grocery-lists-service`, `ctrleat-daily-meal-plans-service`, and `ctrleat-recipes-service`. They receive only the dependency read scopes/audiences documented in `dev/user-identity/README.md`; no service client receives write scopes.
 - Keep secrets outside source control; production uses HTTPS and provider configuration managed for the deployment.
 
 ## Protected operations
@@ -20,7 +22,8 @@ Evidence snapshot: November 10, 2026. This document records configurations and p
 | DailyMealPlan | `GET /health` | `GET /api/daily-meal-plans`, `GET /api/daily-meal-plans/{id}` — `daily-meal-plans.read` | `POST /api/daily-meal-plans`, `PUT /api/daily-meal-plans/{id}`, `DELETE /api/daily-meal-plans/{id}` — `daily-meal-plans.write` |
 | StorageLocation | `GET /health` | `GET /api/StorageLocations[/{id}]` — `storage-locations.read` | `POST`, `PUT`, `DELETE /api/StorageLocations[/{id}]` — `storage-locations.write` |
 | GroceryList | `GET /health` | `GET /api/GroceryLists[/{id}]` — `grocery-lists.read` | `POST`, `PUT`, `DELETE /api/GroceryLists[/{id}]` — `grocery-lists.write` |
-| Ingredient and Recipe | **Unverified** | **Unverified** | **Unverified** |
+| Ingredient | `GET /health` | `GET /api/Ingredients[/{id}]` — `ingredients.read` | `POST`, `PUT`, `DELETE /api/Ingredients[/{id}]` — `ingredients.write` |
+| Recipe | `GET /health` | `GET /api/Recipes[/{id}]` — `recipes.read` | `POST`, `PUT`, `DELETE /api/Recipes[/{id}]` and ingredient association writes — `recipes.write` |
 
 For StorageLocation/GroceryList, actual route templates use `[Route("api/[controller]")]`. Confirm downstream Ingredient service authentication before deploying.
 

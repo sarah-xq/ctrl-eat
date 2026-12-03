@@ -18,9 +18,18 @@ Configure the API with `Authentication:Authority`, `Authentication:Audience`, an
 
 ## Keycloak service identities
 
-For each backend caller that needs Ingredient lookups, configure a confidential Keycloak service identity for OAuth 2.0 client credentials. Give it only the `ingredients.read` scope and include the `ctrleat-ingredients` audience in issued access tokens. Do not grant `ingredients.write` to lookup-only callers. Store client IDs and secrets in each caller's external environment/secret store, never in source control. The caller must send the access token as a bearer token to the Ingredient API.
+The shared `ctrl-eat` realm defines four confidential client-credentials identities that can request only `ingredients.read` for this API and receive the `ctrleat-ingredients` audience:
 
-This phase implements the Ingredient resource server and documents this setup only. Creation of shared realm clients/scopes/audience mappers, token acquisition in StorageLocation, GroceryList, DailyMealPlan, and Recipe, and interactive RazorClient scope updates remain separate integration work. Existing checked-in Keycloak realm configuration does not yet include the Ingredient API or the configured RazorClient client; no caller or realm changes are made in this phase.
+| Calling API | Client ID |
+| --- | --- |
+| StorageLocation | `ctrleat-storage-locations-service` |
+| GroceryList | `ctrleat-grocery-lists-service` |
+| DailyMealPlan | `ctrleat-daily-meal-plans-service` |
+| Recipe | `ctrleat-recipes-service` |
+
+These service identities have interactive flows disabled and do not receive `ingredients.write`. Keycloak generates each confidential client secret; retrieve it from the Admin Console and supply it using external configuration. The Recipe token provider reads `IngredientApi:ClientId` and `IngredientApi:ClientSecret`; `dev/user-identity/run-with-client-secret.ps1 -Application Recipe` supplies the Recipe identity and prompts for its secret without echoing it. Token acquisition for StorageLocation, GroceryList, and DailyMealPlan remains part of the later service-integration task. Do not claim those clients make authenticated live calls until that work is completed and verified.
+
+The `ingredients.read` and `ingredients.write` client scopes include the Ingredient audience mapper. Interactive clients must request the appropriate scope to receive the audience and scope claim. The CtrlEat Razor client has both Ingredient scopes assigned as optional, but does not request them until Ingredient pages are implemented.
 
 ## Compatibility
 
