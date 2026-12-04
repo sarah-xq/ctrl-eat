@@ -1,0 +1,10 @@
+@page
+@model CtrlEat.RazorClient.Pages.Recipes.CreateModel
+@{
+    ViewData["Title"] = "Create Recipe";
+}
+<h1>Create Recipe</h1>
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+@if (Model.IngredientOptionsError is not null) { <div class="alert" role="alert">@Model.IngredientOptionsError</div> }
+<form method="post" class="form"><partial name="_Form" model="Model" /></form>
+@section Scripts { <script src="~/js/recipe-editor.js" asp-append-version="true"></script> }

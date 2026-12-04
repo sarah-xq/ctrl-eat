@@ -11,6 +11,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/StorageLocations");
     options.Conventions.AuthorizeFolder("/GroceryLists");
     options.Conventions.AuthorizeFolder("/Ingredients");
+    options.Conventions.AuthorizeFolder("/Recipes");
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("IngredientApi", client =>
@@ -27,6 +28,20 @@ builder.Services.AddHttpClient("IngredientApi", client =>
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
 builder.Services.AddScoped<IngredientApiClient>();
+builder.Services.AddHttpClient("RecipeApi", client =>
+{
+    var baseUrl = builder.Configuration["RecipeApi:BaseUrl"]
+        ?? throw new InvalidOperationException("RecipeApi:BaseUrl is required.");
+    if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
+        || apiUri.Scheme is not ("http" or "https")
+        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+    {
+        throw new InvalidOperationException("RecipeApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
+    }
+    client.BaseAddress = apiUri;
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
+builder.Services.AddScoped<RecipeApiClient>();
 builder.Services.AddHttpClient("StorageLocationApi", client =>
 {
     var baseUrl = builder.Configuration["StorageLocationApi:BaseUrl"]

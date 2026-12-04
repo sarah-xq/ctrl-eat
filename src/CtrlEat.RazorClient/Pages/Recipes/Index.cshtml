@@ -1,0 +1,35 @@
+@page
+@model CtrlEat.RazorClient.Pages.Recipes.IndexModel
+@{
+    ViewData["Title"] = "Recipes";
+}
+<div class="page-heading"><div><h1>Recipes</h1><p>Search and manage recipes.</p></div><a class="button" asp-page="Create">Create recipe</a></div>
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+<form method="get" class="filters">
+    <label for="SearchBy">Search by</label>
+    <select id="SearchBy" name="SearchBy">
+        <option value="name" selected="@(Model.SearchBy == "name")">Name</option>
+        <option value="author" selected="@(Model.SearchBy == "author")">Author</option>
+    </select>
+    <label for="SearchTerm">Search term</label>
+    <input id="SearchTerm" name="SearchTerm" value="@Model.SearchTerm" />
+    <button type="submit">Search</button>
+    <a class="button secondary" asp-page="Index">Clear</a>
+</form>
+@if (Model.Recipes is null) { <p>Recipes could not be loaded.</p> }
+else if (Model.Recipes.Count == 0) { <p>No recipes found.</p> }
+else
+{
+    <table>
+        <thead><tr><th>Name</th><th>Author</th><th>Total time</th><th>Calories</th><th>Actions</th></tr></thead>
+        <tbody>
+        @foreach (var recipe in Model.Recipes)
+        {
+            <tr>
+                <td>@recipe.Name</td><td>@(recipe.Author ?? "Not specified")</td><td>@recipe.TotalTimeMinutes min</td><td>@recipe.TotalCalories</td>
+                <td><a asp-page="Details" asp-route-id="@recipe.Id">Details</a> | <a asp-page="Edit" asp-route-id="@recipe.Id">Edit</a> | <a asp-page="Delete" asp-route-id="@recipe.Id">Delete</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

@@ -1,0 +1,63 @@
+@model CtrlEat.RazorClient.Pages.Recipes.FormModel
+<div asp-validation-summary="All" class="alert"></div>
+<label asp-for="Input.Name"></label><input asp-for="Input.Name" /><span asp-validation-for="Input.Name"></span>
+<label asp-for="Input.Author"></label><input asp-for="Input.Author" /><span asp-validation-for="Input.Author"></span>
+<label asp-for="Input.TotalTimeMinutes"></label><input asp-for="Input.TotalTimeMinutes" type="number" min="1" step="1" /><span asp-validation-for="Input.TotalTimeMinutes"></span>
+<label asp-for="Input.CookTimeMinutes"></label><input asp-for="Input.CookTimeMinutes" type="number" min="0" step="1" /><span asp-validation-for="Input.CookTimeMinutes"></span>
+<label asp-for="Input.Description"></label><textarea asp-for="Input.Description"></textarea><span asp-validation-for="Input.Description"></span>
+
+<h2>Ingredients</h2>
+<div id="recipe-ingredient-list" data-recipe-ingredient-list>
+@for (var index = 0; index < Model.Input.Ingredients.Count; index++)
+{
+    var row = Model.Input.Ingredients[index];
+    <div class="recipe-ingredient-row" data-recipe-ingredient-row>
+        <label for="recipe-ingredient-@index-IngredientId">Ingredient</label>
+        <select id="recipe-ingredient-@index-IngredientId" name="Input.Ingredients[@index].IngredientId" data-recipe-field="IngredientId">
+            <option value="">Select an ingredient</option>
+            @if (Model.AvailableIngredients is not null)
+            {
+                foreach (var ingredient in Model.AvailableIngredients)
+                {
+                    <option value="@ingredient.Id" selected="@(row.IngredientId == ingredient.Id ? "selected" : null)">@ingredient.Name (@ingredient.FoodGroup)</option>
+                }
+            }
+            @if (row.IngredientId > 0 && (Model.AvailableIngredients is null || !Model.AvailableIngredients.Any(ingredient => ingredient.Id == row.IngredientId)))
+            {
+                <option value="@row.IngredientId" selected="selected">
+                    @(Model.MissingIngredientIds.Contains(row.IngredientId)
+                        ? $"Unavailable ingredient (#{row.IngredientId}) — remove or replace"
+                        : $"Ingredient #{row.IngredientId} — availability could not be verified")
+                </option>
+            }
+        </select>
+        <label for="recipe-ingredient-@index-Quantity">Quantity</label>
+        <input id="recipe-ingredient-@index-Quantity" name="Input.Ingredients[@index].Quantity" value="@row.Quantity" type="number" min="0.01" step="0.01" data-recipe-field="Quantity" />
+        <label for="recipe-ingredient-@index-Unit">Unit</label>
+        <input id="recipe-ingredient-@index-Unit" name="Input.Ingredients[@index].Unit" value="@row.Unit" data-recipe-field="Unit" />
+        <button type="button" class="button secondary" data-remove-recipe-ingredient>Remove ingredient</button>
+    </div>
+}
+</div>
+<template id="recipe-ingredient-template">
+    <div class="recipe-ingredient-row" data-recipe-ingredient-row>
+        <label for="recipe-ingredient-__index__-IngredientId">Ingredient</label>
+        <select id="recipe-ingredient-__index__-IngredientId" name="Input.Ingredients[__index__].IngredientId" data-recipe-field="IngredientId">
+            <option value="">Select an ingredient</option>
+            @if (Model.AvailableIngredients is not null)
+            {
+                foreach (var ingredient in Model.AvailableIngredients)
+                {
+                    <option value="@ingredient.Id">@ingredient.Name (@ingredient.FoodGroup)</option>
+                }
+            }
+        </select>
+        <label for="recipe-ingredient-__index__-Quantity">Quantity</label>
+        <input id="recipe-ingredient-__index__-Quantity" name="Input.Ingredients[__index__].Quantity" type="number" min="0.01" step="0.01" value="0" data-recipe-field="Quantity" />
+        <label for="recipe-ingredient-__index__-Unit">Unit</label>
+        <input id="recipe-ingredient-__index__-Unit" name="Input.Ingredients[__index__].Unit" data-recipe-field="Unit" />
+        <button type="button" class="button secondary" data-remove-recipe-ingredient>Remove ingredient</button>
+    </div>
+</template>
+<button type="button" class="button secondary" data-add-recipe-ingredient>Add ingredient</button>
+<button type="submit">@Model.SubmitLabel</button> <a class="button secondary" asp-page="Index">Cancel</a>
