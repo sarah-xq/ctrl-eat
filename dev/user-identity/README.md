@@ -20,7 +20,7 @@ On a fresh `identity-data` volume, Keycloak's `--import-realm` command loads `ct
 | `ctrleat-grocery-lists-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
 | `ctrleat-daily-meal-plans-service` | `ingredients.read` for Ingredient.Api; `recipes.read` for Recipe.Api | `ctrleat-ingredients` for Ingredient.Api; `ctrleat-recipes` for Recipe.Api | Yes; client credentials only |
 | `ctrleat-recipes-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
-| `ctrleat-razor-client` | StorageLocation and GroceryList scopes requested now; Ingredient and Recipe scopes are optional for future pages | Only audiences for requested scopes | Confidential authorization-code + PKCE |
+| `ctrleat-razor-client` | StorageLocation, GroceryList, Ingredient and Recipe read/write scopes | `ctrleat-storage-locations`, `ctrleat-grocery-lists`, `ctrleat-ingredients`, and `ctrleat-recipes` | Confidential authorization-code + PKCE |
 
 Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. StorageLocation, GroceryList, and Recipe use client credentials for read-only Ingredient API calls. DailyMealPlan uses the same flow for read-only Ingredient and Recipe lookups, requesting only its configured read scopes.
 
@@ -59,3 +59,5 @@ It requests client-credentials tokens and checks their actual issuer, subject, e
 After Phase 2, the most recent strict solution build (`dotnet build CtrlEat.slnx -warnaserror -m:1 -v:q`) succeeded and the full no-build test suite (`dotnet test CtrlEat.slnx --no-build -m:1`) passed **289 tests, 0 failed, 0 skipped**. This is automated validation, not live Keycloak or service-to-service verification. Actual local Keycloak token issuance and each authenticated dependency request remain outstanding manual checks.
 
 For endpoint checks, start the API under test and send the relevant token as a bearer token. A token with the API's correct audience and read scope should authorize a read route; the read-only service token must receive `403` on a write route. Use tokens with the wrong audience or issuer to verify `401`, and verify each `/health` endpoint without a token. Test the User, DailyMealPlan, and CtrlEat Razor sign-in/sign-out flows in a browser. Do not paste access tokens into external JWT websites or include them in logs/screenshots.
+
+The Razor client now requests Ingredient and Recipe scopes as well as its existing StorageLocation and GroceryList scopes. Existing users may need to sign out and sign back in for the new access token to include them.

@@ -1,0 +1,35 @@
+@page
+@model CtrlEat.RazorClient.Pages.Ingredients.IndexModel
+@{
+    ViewData["Title"] = "Ingredients";
+}
+<div class="page-heading"><div><h1>Ingredients</h1><p>Search and manage ingredients.</p></div><a class="button" asp-page="Create">Create ingredient</a></div>
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+<form method="get" class="filters">
+    <label for="SearchType">Search by</label>
+    <select id="SearchType" name="SearchType">
+        <option value="name" selected="@(Model.SearchType == "name")">Name</option>
+        <option value="foodGroup" selected="@(Model.SearchType == "foodGroup")">Food group</option>
+    </select>
+    <label for="SearchTerm">Search term</label>
+    <input id="SearchTerm" name="SearchTerm" value="@Model.SearchTerm" />
+    <button type="submit">Search</button>
+    <a class="button secondary" asp-page="Index">Clear</a>
+</form>
+@if (Model.Ingredients is null) { <p>Ingredients could not be loaded.</p> }
+else if (Model.Ingredients.Count == 0) { <p>No ingredients found.</p> }
+else
+{
+    <table>
+        <thead><tr><th>Name</th><th>Food group</th><th>Calories</th><th>Actions</th></tr></thead>
+        <tbody>
+        @foreach (var ingredient in Model.Ingredients)
+        {
+            <tr>
+                <td>@ingredient.Name</td><td>@ingredient.FoodGroup</td><td>@ingredient.Calories</td>
+                <td><a asp-page="Details" asp-route-id="@ingredient.Id">Details</a> | <a asp-page="Edit" asp-route-id="@ingredient.Id">Edit</a> | <a asp-page="Delete" asp-route-id="@ingredient.Id">Delete</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

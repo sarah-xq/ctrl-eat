@@ -51,7 +51,10 @@ foreach ($scopeName in @('storage-locations.read', 'storage-locations.write', 'g
 	Assert-True ($razorScopes -contains $scopeName) "Razor must have optional scope $scopeName."
 }
 $razorSettings = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\src\CtrlEat.RazorClient\appsettings.json') | ConvertFrom-Json
-Assert-True (-not $razorSettings.Authentication.Scopes.Contains('ingredients.') -and -not $razorSettings.Authentication.Scopes.Contains('recipes.')) 'Razor must not request Ingredient or Recipe scopes yet.'
+$requestedRazorScopes = @($razorSettings.Authentication.Scopes -split '\s+')
+foreach ($scopeName in @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write')) {
+	Assert-True ($requestedRazorScopes -contains $scopeName) "Razor must request scope $scopeName."
+}
 
 $servicePermissions = @{
 	'ctrleat-storage-locations-service' = @('ingredients.read')

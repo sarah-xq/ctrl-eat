@@ -35,7 +35,7 @@ public sealed class StorageLocationsController(StorageLocationService service) :
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = exception.Message });
         }
-        catch (IngredientInvalidResponseException exception)
+        catch (IngredientInvalidResponseException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = "Ingredient service returned an invalid response." });
         }
@@ -66,7 +66,7 @@ public sealed class StorageLocationsController(StorageLocationService service) :
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = exception.Message });
         }
-        catch (IngredientInvalidResponseException exception)
+        catch (IngredientInvalidResponseException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = "Ingredient service returned an invalid response." });
         }
@@ -106,7 +106,7 @@ public sealed class StorageLocationsController(StorageLocationService service) :
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = exception.Message });
         }
-        catch (IngredientInvalidResponseException exception)
+        catch (IngredientInvalidResponseException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = "Ingredient service returned an invalid response." });
         }
@@ -150,7 +150,7 @@ public sealed class StorageLocationsController(StorageLocationService service) :
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = exception.Message });
         }
-        catch (IngredientInvalidResponseException exception)
+        catch (IngredientInvalidResponseException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = "Ingredient service returned an invalid response." });
         }

@@ -14,7 +14,7 @@
             <a asp-page="/GroceryLists/Index">Grocery Lists</a>
             <a asp-page="/Placeholder" asp-route-areaName="Users">Users</a>
             <a asp-page="/Placeholder" asp-route-areaName="Daily Meal Plans">Daily Meal Plans</a>
-            <a asp-page="/Placeholder" asp-route-areaName="Ingredients">Ingredients</a>
+            <a asp-page="/Ingredients/Index">Ingredients</a>
             <a asp-page="/Placeholder" asp-route-areaName="Recipes">Recipes</a>
         </nav>
         @if (User.Identity?.IsAuthenticated == true) { <a href="/logout">Sign out</a> }

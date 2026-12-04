@@ -1,0 +1,21 @@
+@page "{id:int}"
+@model CtrlEat.RazorClient.Pages.Ingredients.DeleteModel
+@{
+    ViewData["Title"] = "Delete Ingredient";
+}
+<h1>Delete Ingredient</h1>
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+@if (Model.Ingredient is not null)
+{
+    <p>Are you sure you want to delete <strong>@Model.Ingredient.Name</strong>?</p>
+    <form method="post">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="Id" />
+        <button type="submit" class="danger">Delete</button>
+        <a class="button secondary" asp-page="Details" asp-route-id="@Model.Id">Cancel</a>
+    </form>
+}
+else
+{
+    <a asp-page="Index">Back to ingredients</a>
+}
