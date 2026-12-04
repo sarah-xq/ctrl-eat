@@ -18,11 +18,11 @@ On a fresh `identity-data` volume, Keycloak's `--import-realm` command loads `ct
 | --- | --- | --- | --- |
 | `ctrleat-storage-locations-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
 | `ctrleat-grocery-lists-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
-| `ctrleat-daily-meal-plans-service` | `ingredients.read`, `recipes.read` | `ctrleat-ingredients`, `ctrleat-recipes` | Yes; client credentials only |
+| `ctrleat-daily-meal-plans-service` | `ingredients.read` for Ingredient.Api; `recipes.read` for Recipe.Api | `ctrleat-ingredients` for Ingredient.Api; `ctrleat-recipes` for Recipe.Api | Yes; client credentials only |
 | `ctrleat-recipes-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
 | `ctrleat-razor-client` | StorageLocation and GroceryList scopes requested now; Ingredient and Recipe scopes are optional for future pages | Only audiences for requested scopes | Confidential authorization-code + PKCE |
 
-Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. StorageLocation, GroceryList, and Recipe now use client credentials for read-only Ingredient API calls. DailyMealPlan token acquisition is deferred to its approved integration phase.
+Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. StorageLocation, GroceryList, and Recipe use client credentials for read-only Ingredient API calls. DailyMealPlan uses the same flow for read-only Ingredient and Recipe lookups, requesting only its configured read scopes.
 
 ## Supplying local confidential-client credentials
 
@@ -33,9 +33,16 @@ Retrieve the generated secret from the Keycloak Admin Console. Do not put it in 
 .\dev\user-identity\run-with-client-secret.ps1 -Application Recipe
 .\dev\user-identity\run-with-client-secret.ps1 -Application StorageLocation
 .\dev\user-identity\run-with-client-secret.ps1 -Application GroceryList
+.\dev\user-identity\run-with-client-secret.ps1 -Application DailyMealPlan
 ```
 
-Run the same script with `-Application StorageLocation` or `-Application GroceryList` to launch those APIs. The Razor app receives `Authentication:ClientSecret`; Recipe, StorageLocation, and GroceryList receive their respective `IngredientApi:ClientId` and `IngredientApi:ClientSecret` values. Their service client IDs are selected by the script; the secret is provided only in the child process environment and removed when the app exits. DailyMealPlan's credential injection will be documented with its later integration.
+The Razor app receives `Authentication:ClientSecret`; Recipe, StorageLocation, and GroceryList receive their respective `IngredientApi:ClientId` and `IngredientApi:ClientSecret` values. DailyMealPlan receives `DependencyAuthentication:ClientId=ctrleat-daily-meal-plans-service` and `DependencyAuthentication:ClientSecret`. Service client IDs are selected by the script; secrets are provided only in the child process environment and removed when the app exits. The backend dependency connections are StorageLocation → Ingredient.Api, GroceryList → Ingredient.Api, Recipe → Ingredient.Api, DailyMealPlan → Ingredient.Api, and DailyMealPlan → Recipe.Api. Their default local URLs and runtime configuration keys are documented in the [Ingredient API](../../Docs/Ingredient-service.md) and [Recipe API](../../Docs/Recipe-service.md) guides.
+
+## Local backend startup order
+
+Start Keycloak first, then Ingredient.Api (port 5162). Start Recipe.Api (port 5163) with its external `ctrleat-recipes-service` credential before DailyMealPlan.Api (port 5104), because DailyMealPlan calls both Ingredient.Api and Recipe.Api. Start StorageLocation.Api and GroceryList.Api with their respective prompted credentials when testing those callers. Start a frontend/client only after its API is available. The [DailyMealPlan walkthrough](../../Docs/Issue-14-demo.md) provides the exact commands and configuration.
+
+All five backend connections use HTTP APIs and OAuth client-credentials bearer tokens; there is no runtime response simulation or fallback to the legacy application. Confirmed missing references retain caller-specific behavior. Authentication/authorization failures and invalid dependency responses map to 502; request timeouts, transport failures, and upstream 5xx map to 503. DailyMealPlan also maps HTTP 408/429 to 503; the other callers treat unexpected non-success statuses as invalid dependency responses. Automated tests use local deterministic doubles and do not establish live service authentication.
 
 ## Verification
 
@@ -48,5 +55,7 @@ After applying the realm and generating the four service secrets, run:
 ```
 
 It requests client-credentials tokens and checks their actual issuer, subject, expiry, API `aud`, and `scope` claims. It also asks each client for its allowed scopes plus write/unrelated scopes and verifies Keycloak rejects the request or omits every unauthorized scope/audience. The script prints only client IDs and the verified claim values; it never prints a secret or access token. It decodes tokens locally for claim inspection; API requests are still required to prove signature validation and authorization.
+
+After Phase 2, the most recent strict solution build (`dotnet build CtrlEat.slnx -warnaserror -m:1 -v:q`) succeeded and the full no-build test suite (`dotnet test CtrlEat.slnx --no-build -m:1`) passed **289 tests, 0 failed, 0 skipped**. This is automated validation, not live Keycloak or service-to-service verification. Actual local Keycloak token issuance and each authenticated dependency request remain outstanding manual checks.
 
 For endpoint checks, start the API under test and send the relevant token as a bearer token. A token with the API's correct audience and read scope should authorize a read route; the read-only service token must receive `403` on a write route. Use tokens with the wrong audience or issuer to verify `401`, and verify each `/health` endpoint without a token. Test the User, DailyMealPlan, and CtrlEat Razor sign-in/sign-out flows in a browser. Do not paste access tokens into external JWT websites or include them in logs/screenshots.

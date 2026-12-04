@@ -16,6 +16,27 @@ public partial class Program
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
             ?? "ctrleat-mealplans";
+        var ingredientUrl = builder.Configuration["LookupServices:IngredientBaseUrl"];
+        if (!Uri.TryCreate(ingredientUrl, UriKind.Absolute, out var ingredientUri)
+            || ingredientUri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("LookupServices:IngredientBaseUrl must be an absolute HTTP or HTTPS URL.");
+        }
+
+        var recipeUrl = builder.Configuration["LookupServices:RecipeBaseUrl"];
+        if (!Uri.TryCreate(recipeUrl, UriKind.Absolute, out var recipeUri)
+            || recipeUri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("LookupServices:RecipeBaseUrl must be an absolute HTTP or HTTPS URL.");
+        }
+
+        var dependencies = builder.Configuration.GetSection("DependencyAuthentication")
+            .Get<DailyMealPlanDependencyOptions>() ?? new();
+        if (!Uri.TryCreate(dependencies.TokenEndpoint, UriKind.Absolute, out var tokenEndpointUri)
+            || tokenEndpointUri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("DependencyAuthentication:TokenEndpoint must be an absolute HTTP or HTTPS URL.");
+        }
 
         builder.Services.AddDbContext<DailyMealPlanDbContext>(options =>
             options.UseSqlite(
@@ -24,14 +45,23 @@ public partial class Program
         builder.Services.AddScoped<IDailyMealPlanRepository, EfDailyMealPlanRepository>();
         builder.Services.AddScoped<DailyMealPlanService>();
 
-        var lookupUrl = builder.Configuration["LookupServices:BaseUrl"]
-            ?? "http://localhost:5161";
-        var recipeUrl = builder.Configuration["LookupServices:RecipeBaseUrl"] ?? lookupUrl;
-        var ingredientUrl = builder.Configuration["LookupServices:IngredientBaseUrl"] ?? lookupUrl;
+        builder.Services.Configure<DailyMealPlanDependencyOptions>(
+            builder.Configuration.GetSection("DependencyAuthentication"));
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddHttpClient<ClientCredentialsDailyMealPlanTokenProvider>(client =>
+            client.Timeout = dependencies.Timeout);
+        builder.Services.AddSingleton<IDailyMealPlanAccessTokenProvider>(services =>
+            services.GetRequiredService<ClientCredentialsDailyMealPlanTokenProvider>());
         builder.Services.AddHttpClient<RecipeLookupClient>(client =>
-            client.BaseAddress = new Uri(recipeUrl.TrimEnd('/') + "/"));
+        {
+            client.BaseAddress = recipeUri;
+            client.Timeout = dependencies.Timeout;
+        });
         builder.Services.AddHttpClient<IngredientLookupClient>(client =>
-            client.BaseAddress = new Uri(ingredientUrl.TrimEnd('/') + "/"));
+        {
+            client.BaseAddress = ingredientUri;
+            client.Timeout = dependencies.Timeout;
+        });
 
         builder.Services.AddControllers();
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

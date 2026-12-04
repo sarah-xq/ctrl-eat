@@ -13,6 +13,12 @@ public sealed class DailyMealPlanValidationException(string field, string messag
 public sealed class DailyMealPlanLookupUnavailableException(Exception innerException)
     : Exception("A recipe or ingredient lookup service is unavailable.", innerException);
 
+public sealed class DailyMealPlanDependencyException(LookupDependencyFailure failure, Exception innerException)
+    : Exception("A recipe or ingredient dependency rejected the request or returned invalid data.", innerException)
+{
+    public LookupDependencyFailure Failure { get; } = failure;
+}
+
 public sealed class DailyMealPlanService(
     IDailyMealPlanRepository repository,
     RecipeLookupClient recipeClient,
@@ -195,6 +201,10 @@ public sealed class DailyMealPlanService(
         {
             throw new DailyMealPlanLookupUnavailableException(exception);
         }
+        catch (LookupDependencyFailureException exception)
+        {
+            throw new DailyMealPlanDependencyException(exception.Failure, exception);
+        }
     }
 
     private async Task ResolveIngredientAsync(
@@ -221,6 +231,10 @@ public sealed class DailyMealPlanService(
         catch (LookupUnavailableException exception)
         {
             throw new DailyMealPlanLookupUnavailableException(exception);
+        }
+        catch (LookupDependencyFailureException exception)
+        {
+            throw new DailyMealPlanDependencyException(exception.Failure, exception);
         }
     }
 

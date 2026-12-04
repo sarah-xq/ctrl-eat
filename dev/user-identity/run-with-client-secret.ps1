@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory = $true)]
-	[ValidateSet('Razor', 'Recipe', 'StorageLocation', 'GroceryList')]
+	[ValidateSet('Razor', 'Recipe', 'StorageLocation', 'GroceryList', 'DailyMealPlan')]
 	[string]$Application
 )
 
@@ -28,6 +28,13 @@ switch ($Application) {
 		$clientIdPrevious = [Environment]::GetEnvironmentVariable($clientIdVariable, 'Process')
 		$serviceClientId = 'ctrleat-recipes-service'
 		$secretVariable = 'IngredientApi__ClientSecret'
+	}
+	'DailyMealPlan' {
+		$project = 'src/DailyMealPlan.Api'
+		$clientIdVariable = 'DependencyAuthentication__ClientId'
+		$clientIdPrevious = [Environment]::GetEnvironmentVariable($clientIdVariable, 'Process')
+		$serviceClientId = 'ctrleat-daily-meal-plans-service'
+		$secretVariable = 'DependencyAuthentication__ClientSecret'
 	}
 	'StorageLocation' {
 		$project = 'src/StorageLocation.Api'

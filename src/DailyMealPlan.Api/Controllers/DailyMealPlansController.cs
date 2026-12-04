@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using DailyMealPlan.Api.Clients;
 using DailyMealPlan.Api.DTOs;
 using DailyMealPlan.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -62,6 +63,18 @@ public sealed class DailyMealPlansController(DailyMealPlanService service) : Con
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "A recipe or ingredient lookup service is unavailable." });
         }
+        catch (DailyMealPlanDependencyException exception)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new
+            {
+                error = exception.Failure switch
+                {
+                    LookupDependencyFailure.AuthenticationRejected => "A dependency service rejected authentication.",
+                    LookupDependencyFailure.AuthorizationRejected => "The service identity is not authorized for a dependency.",
+                    _ => "A dependency service returned an invalid response."
+                }
+            });
+        }
     }
 
     [HttpPut("{id:int}")]
@@ -95,6 +108,18 @@ public sealed class DailyMealPlansController(DailyMealPlanService service) : Con
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "A recipe or ingredient lookup service is unavailable." });
+        }
+        catch (DailyMealPlanDependencyException exception)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new
+            {
+                error = exception.Failure switch
+                {
+                    LookupDependencyFailure.AuthenticationRejected => "A dependency service rejected authentication.",
+                    LookupDependencyFailure.AuthorizationRejected => "The service identity is not authorized for a dependency.",
+                    _ => "A dependency service returned an invalid response."
+                }
+            });
         }
     }
 

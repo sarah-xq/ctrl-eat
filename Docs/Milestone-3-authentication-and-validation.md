@@ -1,6 +1,6 @@
 # Milestone 3 — Authentication, Authorization and Validation Evidence
 
-Evidence snapshot: November 10, 2026. This document records configurations and prior results; it does **not** claim fresh tests on an unresolved merged tree.
+Historical evidence below is retained as a dated snapshot and is not represented as a fresh result. The current Phase 2 validation status is recorded under [Current integrated dependency validation](#current-integrated-dependency-validation).
 
 ## OAuth2/OIDC architecture
 
@@ -25,7 +25,7 @@ Evidence snapshot: November 10, 2026. This document records configurations and p
 | Ingredient | `GET /health` | `GET /api/Ingredients[/{id}]` — `ingredients.read` | `POST`, `PUT`, `DELETE /api/Ingredients[/{id}]` — `ingredients.write` |
 | Recipe | `GET /health` | `GET /api/Recipes[/{id}]` — `recipes.read` | `POST`, `PUT`, `DELETE /api/Recipes[/{id}]` and ingredient association writes — `recipes.write` |
 
-For StorageLocation/GroceryList, actual route templates use `[Route("api/[controller]")]`. Confirm downstream Ingredient service authentication before deploying.
+For StorageLocation/GroceryList, actual route templates use `[Route("api/[controller]")]`.
 
 ## Required security validation
 
@@ -33,8 +33,8 @@ For **each** service, record actual test results for: no token → 401; expired/
 
 - **User:** `Docs/Issue-12-demo.md` and [PR #13](https://github.com/sarah-xq/ctrl-eat/pull/13) record a successful local auth/browser run and 16 tests (11 existing and 5 additional). Revalidate on the final combined branch.
 - **Daily Meal Plan:** [PR #16 Validator comment](https://github.com/sarah-xq/ctrl-eat/pull/16#issuecomment-6692620471) records 0 warnings/errors and **21 passing .NET tests** for head `af17fbd` compared to base `a54f2fb`. Chromium demo covered sign-in, plan persistence and editing, invalid reference retention and deletion. Ownership/outage coverage was in API tests, not repeated by Validator in a browser. These results do not validate later merge conflicts/resolution.
-- **StorageLocation and GroceryList:** merged [PR #18](https://github.com/sarah-xq/ctrl-eat/pull/18) contains implementation and test projects. Exact security matrix outcomes and reviewer signoffs need confirmation.
-- **Ingredient/Recipe:** standalone Milestone 3 API policies, client OIDC flow and test results not verified.
+- **StorageLocation and GroceryList:** merged [PR #18](https://github.com/sarah-xq/ctrl-eat/pull/18) contains implementation and test projects. Historical independent security-matrix outcomes and reviewer signoffs need confirmation.
+- **Ingredient/Recipe:** their bearer-authenticated Ingredient dependency clients and compatibility tests are part of the current validation below. This automated evidence is not a live Keycloak check.
 
 ## Repeat on integrated branch
 
@@ -56,3 +56,21 @@ The author reported the following *locally executed* checks on branch `issue-14-
 - Merge commit **`24d9ae5`** was pushed to `origin/issue-14-daily-meal-plans`; `git status -sb` showed a clean branch tracking the remote.
 
 These are meaningful **integrated .NET build and automated test results**, but do not replace browser-based checks for every frontend, the author's independent diff/security review, teammate approval of the integrated revision, or verification of independent Ingredient and Recipe services. This information was supplied by the person executing the terminal commands; it is not represented as a separate CI run or independently repeated by the documentation preparer.
+
+## Current integrated dependency validation
+
+Phase 2 integrated all five authenticated backend dependency connections:
+
+| Calling service | Dependency | Configurable URL setting (local default) | Client identity | Requested scope → audience |
+| --- | --- | --- | --- | --- |
+| StorageLocation | Ingredient.Api | `IngredientApi:BaseUrl` (`http://localhost:5162/`) | `ctrleat-storage-locations-service` | `ingredients.read` → `ctrleat-ingredients` |
+| GroceryList | Ingredient.Api | `IngredientApi:BaseUrl` (`http://localhost:5162/`) | `ctrleat-grocery-lists-service` | `ingredients.read` → `ctrleat-ingredients` |
+| Recipe | Ingredient.Api | `IngredientApi:BaseUrl` (`http://localhost:5162/`) | `ctrleat-recipes-service` | `ingredients.read` → `ctrleat-ingredients` |
+| DailyMealPlan | Ingredient.Api | `LookupServices:IngredientBaseUrl` (`http://localhost:5162/`) | `ctrleat-daily-meal-plans-service` | `ingredients.read` → `ctrleat-ingredients` |
+| DailyMealPlan | Recipe.Api | `LookupServices:RecipeBaseUrl` (`http://localhost:5163/`) | `ctrleat-daily-meal-plans-service` | `recipes.read` → `ctrleat-recipes` |
+
+The API URLs are configuration values and can be overridden for other local hosts or future service discovery. The four confidential backend service credentials are provisioned outside source control with `dev/user-identity/run-with-client-secret.ps1` for StorageLocation, GroceryList, DailyMealPlan, and Recipe. Never put secrets in `appsettings*.json`, the checked-in realm, command-line arguments, browser code, or a committed environment file. Exact startup and credential commands are in the [DailyMealPlan walkthrough](Issue-14-demo.md) and [local Keycloak guide](../dev/user-identity/README.md).
+
+The runtime uses real HTTP dependency clients and client-credentials bearer tokens; no simulated response or silent legacy-application fallback remains for these calls. A confirmed missing record keeps the caller's existing missing-reference behavior. Dependency authentication/authorization failures and malformed or mismatched responses map to 502; timeouts, transport failures, and upstream 5xx map to 503. DailyMealPlan additionally maps 408/429 to 503; other callers classify unexpected non-success statuses as invalid responses. These mappings are exercised by automated tests.
+
+Latest Phase 2 validation: `dotnet build CtrlEat.slnx -warnaserror -m:1 -v:q` succeeded; `dotnet test CtrlEat.slnx --no-build -m:1` completed with **289 passed, 0 failed, 0 skipped**, compared with the prior 263-test baseline. This is automated validation only. Live Keycloak token issuance and actual authenticated service-to-service requests for the five connections remain outstanding and must be completed before claiming live authentication is verified.
