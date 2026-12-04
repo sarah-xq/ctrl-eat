@@ -1,13 +1,14 @@
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory = $true)]
-	[ValidateSet('Razor', 'Recipe')]
+	[ValidateSet('Razor', 'Recipe', 'StorageLocation', 'GroceryList')]
 	[string]$Application
 )
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $clientIdVariable = $null
 $clientIdPrevious = $null
+$serviceClientId = $null
 $secretVariable = $null
 $secretPrevious = $null
 $secureSecret = $null
@@ -25,6 +26,21 @@ switch ($Application) {
 		$project = 'src/Recipe.Api'
 		$clientIdVariable = 'IngredientApi__ClientId'
 		$clientIdPrevious = [Environment]::GetEnvironmentVariable($clientIdVariable, 'Process')
+		$serviceClientId = 'ctrleat-recipes-service'
+		$secretVariable = 'IngredientApi__ClientSecret'
+	}
+	'StorageLocation' {
+		$project = 'src/StorageLocation.Api'
+		$clientIdVariable = 'IngredientApi__ClientId'
+		$clientIdPrevious = [Environment]::GetEnvironmentVariable($clientIdVariable, 'Process')
+		$serviceClientId = 'ctrleat-storage-locations-service'
+		$secretVariable = 'IngredientApi__ClientSecret'
+	}
+	'GroceryList' {
+		$project = 'src/GroceryList.Api'
+		$clientIdVariable = 'IngredientApi__ClientId'
+		$clientIdPrevious = [Environment]::GetEnvironmentVariable($clientIdVariable, 'Process')
+		$serviceClientId = 'ctrleat-grocery-lists-service'
 		$secretVariable = 'IngredientApi__ClientSecret'
 	}
 }
@@ -37,7 +53,7 @@ if ($secureSecret.Length -eq 0) {
 
 try {
 	if ($clientIdVariable) {
-		[Environment]::SetEnvironmentVariable($clientIdVariable, 'ctrleat-recipes-service', 'Process')
+		[Environment]::SetEnvironmentVariable($clientIdVariable, $serviceClientId, 'Process')
 	}
 	$secretPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureSecret)
 	$plainSecret = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($secretPointer)

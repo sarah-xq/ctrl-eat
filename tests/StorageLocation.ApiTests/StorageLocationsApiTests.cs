@@ -218,9 +218,9 @@ public sealed class StorageLocationsApiTests
     }
 
     [Fact]
-    public async Task DevelopmentHttpTransportProvidesIngredientDetailsForCreateAndRead()
+    public async Task TestingEnvironmentUsesDeterministicIngredientTestDouble()
     {
-        using var host = CreateHost(environment: "Development", useConfiguredIngredientClient: true);
+        using var host = CreateHost();
 
         using var createResponse = await host.Client.PostAsJsonAsync(
             "/api/StorageLocations", Request("Development fridge", "Cold", ingredientIds: [7]));
@@ -239,32 +239,54 @@ public sealed class StorageLocationsApiTests
     }
 
     [Fact]
-    public async Task ProductionEnvironmentDoesNotRegisterDevelopmentIngredientTransport()
+    public async Task ProductionEnvironmentUsesConfiguredDependencyAndDoesNotSimulateIngredients()
     {
         using var host = CreateHost(environment: "Production", useConfiguredIngredientClient: true);
         using var response = await host.Client.PostAsJsonAsync(
             "/api/StorageLocations", Request("Production fridge", "Cold", ingredientIds: [7]));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("unavailable", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task DevelopmentTransportSimulatesUpstreamErrorsAndMissingIngredients()
+    public async Task TestDoublesModelUpstreamErrorsAndMissingIngredients()
     {
-        using var host = CreateHost(environment: "Development", useConfiguredIngredientClient: true);
+        await AssertDependencyFailureAsync(null, 999, HttpStatusCode.BadRequest);
+        await AssertDependencyFailureAsync(
+            new FailedIngredientClient(new IngredientUpstreamAuthorizationException(401)), 401, HttpStatusCode.BadGateway);
+        await AssertDependencyFailureAsync(
+            new FailedIngredientClient(new IngredientUpstreamAuthorizationException(403)), 403, HttpStatusCode.BadGateway);
+        await AssertDependencyFailureAsync(
+            new FailedIngredientClient(new IngredientLookupUnavailableException()), 500, HttpStatusCode.ServiceUnavailable);
+    }
 
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await host.Client.PostAsJsonAsync(
-                "/api/StorageLocations", Request("Missing ingredient", "Cold", ingredientIds: [999]))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadGateway,
-            (await host.Client.PostAsJsonAsync(
-                "/api/StorageLocations", Request("Unauthorized upstream", "Cold", ingredientIds: [401]))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadGateway,
-            (await host.Client.PostAsJsonAsync(
-                "/api/StorageLocations", Request("Forbidden upstream", "Cold", ingredientIds: [403]))).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable,
-            (await host.Client.PostAsJsonAsync(
-                "/api/StorageLocations", Request("Unavailable upstream", "Cold", ingredientIds: [500]))).StatusCode);
+    [Fact]
+    public async Task InvalidIngredientResponseReturnsBadGatewayWithoutPersistingLocation()
+    {
+        await AssertDependencyFailureAsync(
+            new FailedIngredientClient(new IngredientInvalidResponseException("synthetic dependency details")),
+            7,
+            HttpStatusCode.BadGateway,
+            expectedBody: "invalid");
+    }
+
+    private static async Task AssertDependencyFailureAsync(
+        IIngredientClient? ingredientClient,
+        int ingredientId,
+        HttpStatusCode statusCode,
+        string? expectedBody = null)
+    {
+        using var host = CreateHost(ingredientClient);
+        using var response = await host.Client.PostAsJsonAsync(
+            "/api/StorageLocations", Request("Dependency failure", "Cold", ingredientIds: [ingredientId]));
+
+        Assert.Equal(statusCode, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        if (expectedBody is not null)
+        {
+            Assert.Contains(expectedBody, body, StringComparison.OrdinalIgnoreCase);
+        }
 
         using var listResponse = await host.Client.GetAsync("/api/StorageLocations");
         var locations = await listResponse.Content.ReadFromJsonAsync<List<StorageLocationResponse>>();
@@ -335,6 +357,9 @@ public sealed class StorageLocationsApiTests
             builder.UseEnvironment(environment);
             builder.UseSetting("ConnectionStrings:StorageLocation", $"Data Source={databasePath};Pooling=False");
             builder.UseSetting("IngredientApi:BaseUrl", "http://ingredient.test/");
+            builder.UseSetting("IngredientApi:TokenEndpoint", "http://127.0.0.1:1/token");
+            builder.UseSetting("IngredientApi:ClientId", "storage-test-service");
+            builder.UseSetting("IngredientApi:ClientSecret", "test-secret");
             builder.UseSetting("Authentication:Authority", TestIssuer);
             builder.UseSetting("Authentication:Audience", TestAudience);
             builder.ConfigureTestServices(services =>
@@ -369,6 +394,12 @@ public sealed class StorageLocationsApiTests
         });
 
         return new TestHost(factory, databasePath, signingKey);
+    }
+
+    private sealed class FailedIngredientClient(Exception failure) : IIngredientClient
+    {
+        public Task<IngredientLookupResult?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
+            Task.FromException<IngredientLookupResult?>(failure);
     }
 
     private static void SetToken(HttpClient client, string token) =>

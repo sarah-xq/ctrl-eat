@@ -22,6 +22,7 @@ public sealed class GroceryListExceptionHandler(ILogger<GroceryListExceptionHand
             IngredientNotFoundException => (StatusCodes.Status400BadRequest, "Ingredient does not exist."),
             IngredientLookupUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Ingredient service is unavailable."),
             IngredientUpstreamAuthorizationException => (StatusCodes.Status502BadGateway, "Ingredient service authorization failed."),
+            IngredientInvalidResponseException => (StatusCodes.Status502BadGateway, "Ingredient service returned an invalid response."),
             _ => (0, string.Empty)
         };
 

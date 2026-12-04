@@ -261,6 +261,21 @@ public sealed class GroceryListsApiTests
     }
 
     [Fact]
+    public async Task InvalidIngredientResponseReturnsBadGatewayWithoutExposingDependencyDetails()
+    {
+        using var host = CreateHost(new FakeIngredientClient(_ =>
+            throw new IngredientInvalidResponseException("synthetic dependency details")));
+
+        using var response = await host.Client.PostAsJsonAsync(
+            "/api/GroceryLists", Request(new DateTime(2026, 11, 12), [1]));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("invalid response", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("synthetic dependency details", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task DeleteDoesNotCallIngredientClient()
     {
         var ingredientClient = new FakeIngredientClient();
@@ -277,7 +292,7 @@ public sealed class GroceryListsApiTests
     }
 
     [Fact]
-    public async Task TestingEnvironmentUsesDevelopmentIngredientTransport()
+    public async Task TestingEnvironmentUsesDeterministicTestDouble()
     {
         using var host = CreateHost();
 
@@ -288,7 +303,7 @@ public sealed class GroceryListsApiTests
     }
 
     [Fact]
-    public async Task ProductionEnvironmentUsesRealTransportInsteadOfDevelopmentFake()
+    public async Task ProductionEnvironmentUsesConfiguredDependencyAndDoesNotSimulateIngredients()
     {
         using var host = CreateHost(environment: "Production", ingredientApiBaseUrl: "http://127.0.0.1:1/");
 
@@ -315,6 +330,10 @@ public sealed class GroceryListsApiTests
             builder.UseEnvironment(environment);
             builder.UseSetting("Authentication:Authority", TestIssuer);
             builder.UseSetting("Authentication:Audience", TestAudience);
+            builder.UseSetting("IngredientApi:BaseUrl", ingredientApiBaseUrl ?? "http://ingredient.test/");
+            builder.UseSetting("IngredientApi:TokenEndpoint", "http://127.0.0.1:1/token");
+            builder.UseSetting("IngredientApi:ClientId", "grocery-test-service");
+            builder.UseSetting("IngredientApi:ClientSecret", "test-secret");
             if (ingredientApiBaseUrl is not null)
             {
                 builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
@@ -330,10 +349,10 @@ public sealed class GroceryListsApiTests
                 services.AddSingleton(connection);
                 services.AddDbContext<GroceryListDbContext>((provider, options) =>
                     options.UseSqlite(provider.GetRequiredService<SqliteConnection>()));
-                if (ingredientClient is not null)
+                if (ingredientClient is not null || environment == "Testing")
                 {
                     services.RemoveAll<IIngredientClient>();
-                    services.AddSingleton<IIngredientClient>(ingredientClient);
+                    services.AddSingleton<IIngredientClient>(ingredientClient ?? new FakeIngredientClient());
                 }
 
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

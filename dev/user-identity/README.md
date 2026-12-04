@@ -22,18 +22,20 @@ On a fresh `identity-data` volume, Keycloak's `--import-realm` command loads `ct
 | `ctrleat-recipes-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
 | `ctrleat-razor-client` | StorageLocation and GroceryList scopes requested now; Ingredient and Recipe scopes are optional for future pages | Only audiences for requested scopes | Confidential authorization-code + PKCE |
 
-Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. The four service IDs are configured now, but token acquisition for StorageLocation, GroceryList, and DailyMealPlan is deferred to the service-integration task.
+Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. StorageLocation, GroceryList, and Recipe now use client credentials for read-only Ingredient API calls. DailyMealPlan token acquisition is deferred to its approved integration phase.
 
 ## Supplying local confidential-client credentials
 
-Retrieve the generated secret from the Keycloak Admin Console. Do not put it in `appsettings*.json`, the realm file, browser code, a committed `.env` file, or command-line arguments. To run either existing secret consumer, use a session-scoped environment variable populated by a hidden prompt:
+Retrieve the generated secret from the Keycloak Admin Console. Do not put it in `appsettings*.json`, the realm file, browser code, a committed `.env` file, or command-line arguments. Use the script with a session-scoped environment variable populated by a hidden prompt:
 
 ```powershell
 .\dev\user-identity\run-with-client-secret.ps1 -Application Razor
 .\dev\user-identity\run-with-client-secret.ps1 -Application Recipe
+.\dev\user-identity\run-with-client-secret.ps1 -Application StorageLocation
+.\dev\user-identity\run-with-client-secret.ps1 -Application GroceryList
 ```
 
-The Razor app receives `Authentication:ClientSecret`. Recipe receives `IngredientApi:ClientId=ctrleat-recipes-service` and `IngredientApi:ClientSecret`. The script removes its temporary environment settings when the app exits. For other service clients, provision secrets in Keycloak now; their external setting names will be defined with their later token-provider implementations.
+Run the same script with `-Application StorageLocation` or `-Application GroceryList` to launch those APIs. The Razor app receives `Authentication:ClientSecret`; Recipe, StorageLocation, and GroceryList receive their respective `IngredientApi:ClientId` and `IngredientApi:ClientSecret` values. Their service client IDs are selected by the script; the secret is provided only in the child process environment and removed when the app exits. DailyMealPlan's credential injection will be documented with its later integration.
 
 ## Verification
 

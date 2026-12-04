@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Options;
 using StorageLocation.Api.Clients;
 
 namespace StorageLocation.ApiTests;
@@ -9,11 +10,13 @@ public sealed class HttpIngredientClientTests
     [Fact]
     public async Task SuccessfulResponseDeserializesIngredientAndIgnoresAdditionalFields()
     {
-        using var client = CreateClient(HttpStatusCode.OK,
+        using var handler = new ResponseHandler(HttpStatusCode.OK,
             """{"id":7,"name":"Milk","foodGroup":"Dairy","calories":61,"expiryDate":"2028-01-01","extra":"ignored"}""");
-        var ingredient = await new HttpIngredientClient(client).GetByIdAsync(7);
+        using var client = CreateClient(handler);
+        var ingredient = await CreateIngredientClient(client).GetByIdAsync(7);
 
         Assert.Equal(new IngredientLookupResult(7, "Milk", "Dairy", 61), ingredient);
+        Assert.Equal("Bearer test-token", handler.Request!.Headers.Authorization!.ToString());
     }
 
     [Fact]
@@ -21,7 +24,7 @@ public sealed class HttpIngredientClientTests
     {
         using var client = CreateClient(HttpStatusCode.NotFound);
         var exception = await Assert.ThrowsAsync<IngredientNotFoundException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(17));
+            () => CreateIngredientClient(client).GetByIdAsync(17));
 
         Assert.Equal(17, exception.IngredientId);
     }
@@ -33,7 +36,7 @@ public sealed class HttpIngredientClientTests
     {
         using var client = CreateClient(statusCode);
         var exception = await Assert.ThrowsAsync<IngredientUpstreamAuthorizationException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(7));
+            () => CreateIngredientClient(client).GetByIdAsync(7));
 
         Assert.Equal((int)statusCode, exception.StatusCode);
     }
@@ -47,16 +50,29 @@ public sealed class HttpIngredientClientTests
         using var client = CreateClient(statusCode);
 
         await Assert.ThrowsAsync<IngredientLookupUnavailableException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(7));
+            () => CreateIngredientClient(client).GetByIdAsync(7));
     }
 
     [Fact]
-    public async Task UnexpectedClientErrorStatusIsNotReportedAsDependencyUnavailable()
+    public async Task UnexpectedClientErrorStatusIsInvalidDependencyResponse()
     {
         using var client = CreateClient(HttpStatusCode.BadRequest);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(7));
+        await Assert.ThrowsAsync<IngredientInvalidResponseException>(
+            () => CreateIngredientClient(client).GetByIdAsync(7));
+    }
+
+    [Theory]
+    [InlineData("not-json")]
+    [InlineData("{\"id\":8,\"name\":\"Milk\",\"foodGroup\":\"Dairy\",\"calories\":61}")]
+    [InlineData("{\"id\":7,\"name\":\" \",\"foodGroup\":\"Dairy\",\"calories\":61}")]
+    [InlineData("{\"id\":7,\"name\":\"Milk\",\"foodGroup\":\" \",\"calories\":61}")]
+    public async Task MalformedOrMismatchedResponsesAreInvalid(string content)
+    {
+        using var client = CreateClient(HttpStatusCode.OK, content);
+
+        await Assert.ThrowsAsync<IngredientInvalidResponseException>(
+            () => CreateIngredientClient(client).GetByIdAsync(7));
     }
 
     [Fact]
@@ -68,7 +84,7 @@ public sealed class HttpIngredientClientTests
         };
 
         await Assert.ThrowsAsync<IngredientLookupUnavailableException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(7));
+            () => CreateIngredientClient(client).GetByIdAsync(7));
     }
 
     [Fact]
@@ -80,7 +96,7 @@ public sealed class HttpIngredientClientTests
         };
 
         await Assert.ThrowsAsync<IngredientLookupUnavailableException>(
-            () => new HttpIngredientClient(client).GetByIdAsync(7));
+            () => CreateIngredientClient(client).GetByIdAsync(7));
     }
 
     [Fact]
@@ -89,7 +105,7 @@ public sealed class HttpIngredientClientTests
         using var cancellation = new CancellationTokenSource();
         using var handler = new BlockingHandler();
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://ingredient.test/") };
-        var lookup = new HttpIngredientClient(client).GetByIdAsync(7, cancellation.Token);
+        var lookup = CreateIngredientClient(client).GetByIdAsync(7, cancellation.Token);
         await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await cancellation.CancelAsync();
@@ -97,12 +113,21 @@ public sealed class HttpIngredientClientTests
     }
 
     private static HttpClient CreateClient(HttpStatusCode statusCode, string? content = null) =>
-        new(new ResponseHandler(statusCode, content)) { BaseAddress = new Uri("http://ingredient.test/") };
+        CreateClient(new ResponseHandler(statusCode, content));
+
+    private static HttpClient CreateClient(HttpMessageHandler handler) =>
+        new(handler) { BaseAddress = new Uri("http://ingredient.test/") };
+
+    private static HttpIngredientClient CreateIngredientClient(HttpClient client) =>
+        new(client, new StaticTokenProvider("test-token"), Options.Create(new IngredientApiOptions()));
 
     private sealed class ResponseHandler(HttpStatusCode statusCode, string? content) : HttpMessageHandler
     {
+        public HttpRequestMessage? Request { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Request = request;
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.StartsWith("/api/Ingredients/", request.RequestUri!.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(statusCode)
@@ -110,6 +135,11 @@ public sealed class HttpIngredientClientTests
                 Content = content is null ? null : new StringContent(content, Encoding.UTF8, "application/json")
             });
         }
+    }
+
+    private sealed class StaticTokenProvider(string token) : IIngredientAccessTokenProvider
+    {
+        public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult(token);
     }
 
     private sealed class ThrowingHandler(Exception exception) : HttpMessageHandler

@@ -16,6 +16,12 @@ if (!Uri.TryCreate(ingredientApiBaseUrl, UriKind.Absolute, out var ingredientApi
 {
     throw new InvalidOperationException("IngredientApi:BaseUrl must be configured as an absolute HTTP or HTTPS URL.");
 }
+var tokenEndpoint = builder.Configuration["IngredientApi:TokenEndpoint"];
+if (!Uri.TryCreate(tokenEndpoint, UriKind.Absolute, out var tokenEndpointUri)
+    || tokenEndpointUri.Scheme is not ("http" or "https"))
+{
+    throw new InvalidOperationException("IngredientApi:TokenEndpoint must be configured as an absolute HTTP or HTTPS URL.");
+}
 var authority = builder.Configuration["Authentication:Authority"]
     ?? throw new InvalidOperationException("Authentication:Authority is required.");
 var audience = builder.Configuration["Authentication:Audience"]
@@ -24,16 +30,20 @@ var audience = builder.Configuration["Authentication:Audience"]
 builder.Services.AddDbContext<GroceryListDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddScoped<IGroceryListRepository, GroceryListRepository>();
 builder.Services.AddScoped<GroceryListService>();
-var ingredientHttpClient = builder.Services.AddHttpClient<HttpIngredientClient>(client =>
+builder.Services.Configure<IngredientApiOptions>(builder.Configuration.GetSection("IngredientApi"));
+builder.Services.AddSingleton(TimeProvider.System);
+var dependency = builder.Configuration.GetSection("IngredientApi").Get<IngredientApiOptions>() ?? new();
+builder.Services.AddHttpClient<ClientCredentialsIngredientTokenProvider>(client =>
+{
+    client.Timeout = dependency.Timeout;
+});
+builder.Services.AddSingleton<IIngredientAccessTokenProvider>(services =>
+    services.GetRequiredService<ClientCredentialsIngredientTokenProvider>());
+builder.Services.AddHttpClient<IIngredientClient, HttpIngredientClient>(client =>
 {
     client.BaseAddress = ingredientApiUri;
+    client.Timeout = dependency.Timeout;
 });
-if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
-{
-    ingredientHttpClient.ConfigurePrimaryHttpMessageHandler(() => new DevelopmentIngredientHandler());
-}
-
-builder.Services.AddTransient<IIngredientClient>(services => services.GetRequiredService<HttpIngredientClient>());
 builder.Services.AddExceptionHandler<GroceryListExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();

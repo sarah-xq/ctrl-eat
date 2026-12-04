@@ -1,10 +1,16 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
 
 namespace GroceryList.Api.Clients;
 
-public sealed class HttpIngredientClient(HttpClient httpClient) : IIngredientClient
+public sealed class HttpIngredientClient(
+    HttpClient httpClient,
+    IIngredientAccessTokenProvider tokenProvider,
+    IOptions<IngredientApiOptions> options) : IIngredientClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -13,10 +19,16 @@ public sealed class HttpIngredientClient(HttpClient httpClient) : IIngredientCli
 
     public async Task<IngredientLookupResult?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
+        var settings = options.Value;
+        var token = await tokenProvider.GetAccessTokenAsync(cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"{settings.IngredientPath.TrimEnd('/')}/{id}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         HttpResponseMessage response;
         try
         {
-            response = await httpClient.GetAsync($"api/Ingredients/{id}", cancellationToken);
+            response = await httpClient.SendAsync(request, cancellationToken);
         }
         catch (HttpRequestException exception)
         {
@@ -55,7 +67,7 @@ public sealed class HttpIngredientClient(HttpClient httpClient) : IIngredientCli
 
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException(
+                throw new IngredientInvalidResponseException(
                     $"Ingredient service returned unexpected HTTP {(int)response.StatusCode}.");
             }
 
@@ -72,10 +84,19 @@ public sealed class HttpIngredientClient(HttpClient httpClient) : IIngredientCli
             {
                 throw new IngredientLookupUnavailableException(exception);
             }
-
-            if (ingredient is null || ingredient.Id != id)
+            catch (JsonException exception)
             {
-                throw new InvalidOperationException("Ingredient service returned an empty or mismatched ingredient response.");
+                throw new IngredientInvalidResponseException("Ingredient service returned malformed JSON.", exception);
+            }
+
+            if (ingredient is null
+                || ingredient.Id != id
+                || ingredient.Id <= 0
+                || string.IsNullOrWhiteSpace(ingredient.Name)
+                || string.IsNullOrWhiteSpace(ingredient.FoodGroup)
+                || ingredient.Calories < 0)
+            {
+                throw new IngredientInvalidResponseException("Ingredient service returned incomplete or mismatched data.");
             }
 
             return new IngredientLookupResult(ingredient.Id, ingredient.Name, ingredient.FoodGroup, ingredient.Calories);
@@ -84,9 +105,13 @@ public sealed class HttpIngredientClient(HttpClient httpClient) : IIngredientCli
 
     private sealed class IngredientResponse
     {
+        [JsonRequired]
         public int Id { get; init; }
+        [JsonRequired]
         public string Name { get; init; } = string.Empty;
+        [JsonRequired]
         public string FoodGroup { get; init; } = string.Empty;
+        [JsonRequired]
         public decimal Calories { get; init; }
     }
 }

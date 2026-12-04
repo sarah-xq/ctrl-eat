@@ -24,20 +24,30 @@ public partial class Program
         {
             throw new InvalidOperationException("IngredientApi:BaseUrl must be configured as an absolute HTTP or HTTPS URL.");
         }
+        var tokenEndpoint = builder.Configuration["IngredientApi:TokenEndpoint"];
+        if (!Uri.TryCreate(tokenEndpoint, UriKind.Absolute, out var tokenEndpointUri)
+            || tokenEndpointUri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("IngredientApi:TokenEndpoint must be configured as an absolute HTTP or HTTPS URL.");
+        }
 
         builder.Services.AddDbContext<StorageLocationDbContext>(options => options.UseSqlite(connectionString));
         builder.Services.AddScoped<IStorageLocationRepository, StorageLocationRepository>();
         builder.Services.AddScoped<StorageLocationService>();
-        var ingredientClient = builder.Services.AddHttpClient<HttpIngredientClient>(client =>
+        builder.Services.Configure<IngredientApiOptions>(builder.Configuration.GetSection("IngredientApi"));
+        builder.Services.AddSingleton(TimeProvider.System);
+        var dependency = builder.Configuration.GetSection("IngredientApi").Get<IngredientApiOptions>() ?? new();
+        builder.Services.AddHttpClient<ClientCredentialsIngredientTokenProvider>(client =>
+        {
+            client.Timeout = dependency.Timeout;
+        });
+        builder.Services.AddSingleton<IIngredientAccessTokenProvider>(services =>
+            services.GetRequiredService<ClientCredentialsIngredientTokenProvider>());
+        builder.Services.AddHttpClient<IIngredientClient, HttpIngredientClient>(client =>
         {
             client.BaseAddress = ingredientApiUri;
+            client.Timeout = dependency.Timeout;
         });
-        if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
-        {
-            ingredientClient.ConfigurePrimaryHttpMessageHandler(() => new DevelopmentIngredientHandler());
-        }
-
-        builder.Services.AddTransient<IIngredientClient>(services => services.GetRequiredService<HttpIngredientClient>());
         builder.Services.AddControllers();
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
