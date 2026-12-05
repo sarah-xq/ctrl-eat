@@ -20,6 +20,23 @@ function Get-Scope([string]$scopeName) {
 	return $scope[0]
 }
 
+function Assert-ExactScopeAssignments([string]$clientId, [string]$propertyName, [string[]]$expectedScopeNames) {
+	$client = Get-Client $clientId
+	$actualScopeNames = @($client.$propertyName)
+	Assert-True ((Compare-Object $expectedScopeNames $actualScopeNames).Count -EQ 0) "$clientId has unexpected $propertyName assignments."
+}
+
+function Assert-IdentityMapper([string]$scopeName, [string]$mapperName, [string]$mapperType, [string]$claimName = $null) {
+	$scope = Get-Scope $scopeName
+	$mapper = @($scope.protocolMappers | Where-Object {
+		$_.name -EQ $mapperName -and $_.protocol -EQ 'openid-connect' -and $_.protocolMapper -EQ $mapperType
+	})
+	Assert-True ($mapper.Count -eq 1) "$scopeName must define the $mapperName identity protocol mapper."
+	if ($claimName) {
+		Assert-True ($mapper[0].config.'claim.name' -EQ $claimName) "$scopeName $mapperName mapper must emit $claimName."
+	}
+}
+
 function Assert-ScopeAudience([string]$scopeName, [string]$audience) {
 	$scope = Get-Scope $scopeName
 	$audienceMappers = @($scope.protocolMappers | Where-Object {
@@ -30,6 +47,44 @@ function Assert-ScopeAudience([string]$scopeName, [string]$audience) {
 }
 
 Assert-True ($realm.realm -EQ 'ctrl-eat' -and $realm.enabled) 'The ctrl-eat realm must be enabled.'
+$scopeNames = @($realm.clientScopes | ForEach-Object name)
+Assert-True (@($scopeNames | Select-Object -Unique).Count -EQ $scopeNames.Count) 'Client scope names must be unique.'
+foreach ($client in @($realm.clients)) {
+	foreach ($propertyName in @('defaultClientScopes', 'optionalClientScopes')) {
+		foreach ($scopeName in @($client.$propertyName)) {
+			Assert-True ($scopeNames -contains $scopeName) "$($client.clientId) references undefined client scope $scopeName in $propertyName."
+		}
+	}
+}
+foreach ($propertyName in @('defaultDefaultClientScopes', 'defaultOptionalClientScopes')) {
+	if ($realm.PSObject.Properties.Name -contains $propertyName) {
+		foreach ($scopeName in @($realm.$propertyName)) {
+			Assert-True ($scopeNames -contains $scopeName) "Realm $propertyName references undefined client scope $scopeName."
+		}
+	}
+}
+
+$identityMappers = @(
+	@{ Scope = 'basic'; Name = 'sub'; Type = 'oidc-sub-mapper' },
+	@{ Scope = 'basic'; Name = 'auth_time'; Type = 'oidc-usersessionmodel-note-mapper'; Claim = 'auth_time' },
+	@{ Scope = 'profile'; Name = 'family name'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'family_name' },
+	@{ Scope = 'profile'; Name = 'profile'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'profile' },
+	@{ Scope = 'profile'; Name = 'full name'; Type = 'oidc-full-name-mapper' },
+	@{ Scope = 'profile'; Name = 'website'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'website' },
+	@{ Scope = 'profile'; Name = 'middle name'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'middle_name' },
+	@{ Scope = 'profile'; Name = 'gender'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'gender' },
+	@{ Scope = 'profile'; Name = 'username'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'preferred_username' },
+	@{ Scope = 'profile'; Name = 'zoneinfo'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'zoneinfo' },
+	@{ Scope = 'profile'; Name = 'nickname'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'nickname' },
+	@{ Scope = 'profile'; Name = 'locale'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'locale' },
+	@{ Scope = 'profile'; Name = 'updated at'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'updated_at' },
+	@{ Scope = 'profile'; Name = 'given name'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'given_name' },
+	@{ Scope = 'profile'; Name = 'picture'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'picture' },
+	@{ Scope = 'profile'; Name = 'birthdate'; Type = 'oidc-usermodel-attribute-mapper'; Claim = 'birthdate' }
+)
+foreach ($mapper in $identityMappers) {
+	Assert-IdentityMapper $mapper.Scope $mapper.Name $mapper.Type $mapper.Claim
+}
 
 $user = Get-Client 'ctrleat-client'
 $mealPlans = Get-Client 'ctrleat-mealplans-client'
@@ -46,9 +101,23 @@ Assert-True ($razor.attributes.'pkce.code.challenge.method' -EQ 'S256') 'Razor P
 Assert-True ((Compare-Object $expectedRazorRedirects @($razor.redirectUris)).Count -EQ 0) 'Razor redirect URIs must match the two exact local callbacks.'
 Assert-True ($razor.attributes.'post.logout.redirect.uris' -EQ 'https://localhost:60627/signout-callback-oidc##http://localhost:60628/signout-callback-oidc') 'Razor logout callback allowlist is incorrect.'
 
-$razorScopes = @($razor.optionalClientScopes)
-foreach ($scopeName in @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write')) {
-	Assert-True ($razorScopes -contains $scopeName) "Razor must have optional scope $scopeName."
+$interactiveClientScopes = @{
+	'ctrleat-client' = @{
+		Default = @('basic', 'profile')
+		Optional = @('users.read', 'users.write')
+	}
+	'ctrleat-mealplans-client' = @{
+		Default = @('basic', 'profile')
+		Optional = @('daily-meal-plans.read', 'daily-meal-plans.write')
+	}
+	'ctrleat-razor-client' = @{
+		Default = @('basic', 'profile')
+		Optional = @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write')
+	}
+}
+foreach ($clientId in $interactiveClientScopes.Keys) {
+	Assert-ExactScopeAssignments $clientId 'defaultClientScopes' $interactiveClientScopes[$clientId].Default
+	Assert-ExactScopeAssignments $clientId 'optionalClientScopes' $interactiveClientScopes[$clientId].Optional
 }
 $razorSettings = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\src\CtrlEat.RazorClient\appsettings.json') | ConvertFrom-Json
 $requestedRazorScopes = @($razorSettings.Authentication.Scopes -split '\s+')

@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="dev\user-identity\repair-identity-scopes.ps1" />
     <None Include="src\Recipe.Api\Recipe.Api.csproj" />
     <None Include="src\Recipe.Data\Recipe.Data.csproj" />
     <None Include="src\Recipe.Domain\Recipe.Domain.csproj" />

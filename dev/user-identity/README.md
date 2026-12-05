@@ -10,7 +10,40 @@ On a fresh `identity-data` volume, Keycloak's `--import-realm` command loads `ct
 
 ## Updating an existing installation
 
-`--import-realm` does not update a realm that already exists. Before changing an existing installation, stop Keycloak and back up its persistent database/volume and export the `ctrl-eat` realm. Preserve the existing volume and users. Reconcile the clients, client scopes, and protocol mappers in place through the Keycloak Admin Console or Admin REST API, using `ctrl-eat-realm.json` as the desired configuration. Do not run `docker compose down -v`, remove `identity-data`, or replace the database to force an import. After updating, verify a pre-existing user can still sign in and unrelated realm configuration remains intact.
+`--import-realm` does not update a realm that already exists. Reconcile this fix additively in the existing `ctrl-eat` realm; do not import `reference-realm.json`, replace the realm, or recreate the database.
+
+1. Sign in to the local Admin Console at `http://localhost:8082/admin/`, select `ctrl-eat`, and use **Realm settings → Action → Partial export** to save an export outside the repository. Treat the export as sensitive and do not commit it.
+2. From the repository root, back up the persistent Keycloak data volume while Keycloak is stopped. This archive contains the existing realm database, users, and credential material; keep it outside source control and restrict access to it:
+
+   ```powershell
+   $identityContainer = docker compose -f dev/user-identity/compose.yaml ps -q identity
+   if (-not $identityContainer) { throw 'Start Keycloak before locating its data volume.' }
+   $identityDataVolume = docker inspect $identityContainer --format '{{range .Mounts}}{{if eq .Destination "/opt/keycloak/data"}}{{.Name}}{{end}}{{end}}'
+   if (-not $identityDataVolume) { throw 'Could not locate the persistent Keycloak data volume.' }
+   $backupDirectory = Join-Path $env:USERPROFILE 'KeycloakBackups'
+   New-Item -ItemType Directory -Force $backupDirectory | Out-Null
+   docker compose -f dev/user-identity/compose.yaml stop identity
+   docker run --rm --mount "type=volume,src=$identityDataVolume,dst=/data,readonly" --mount "type=bind,src=$backupDirectory,dst=/backup" alpine:3.20 tar -czf "/backup/ctrl-eat-identity-data-$(Get-Date -Format yyyyMMdd-HHmmss).tar.gz" -C /data .
+   docker compose -f dev/user-identity/compose.yaml up -d identity
+   ```
+
+   Confirm the archive was created before changing the realm. If the backup command fails, do not proceed with reconciliation; restart Keycloak with the last command if needed.
+3. From the repository root, run verification-only mode. It authenticates to local Keycloak and reads the scopes and assignments without changing them:
+
+   ```powershell
+   .\dev\user-identity\repair-identity-scopes.ps1 -VerifyOnly
+   ```
+
+4. After reviewing the script and confirming the export and volume archive are available, run the repair:
+
+   ```powershell
+   .\dev\user-identity\repair-identity-scopes.ps1
+   ```
+
+   Enter the local Keycloak administrator account at the hidden credential prompt. Review the proposed changes, then type `REPAIR ctrl-eat` to proceed. The script reads both scope definitions from `ctrl-eat-realm.json`, uses the master realm only to authenticate the administrator, and sends write requests only to `ctrl-eat`. It adds missing scope definitions, protocol mappers, and default links for `ctrleat-client`, `ctrleat-mealplans-client`, and `ctrleat-razor-client`. It never deletes or overwrites; conflicting metadata, mappers, duplicate scopes, or optional assignments cause preflight to stop before writes. It does not touch service clients, existing optional API scopes, users, or credentials. Credentials and access tokens are not printed or written to files.
+5. Run verification-only mode again, then `./dev/user-identity/verify-realm.ps1` and `./dev/user-identity/verify-service-token-claims.ps1`. Finally sign in with a pre-existing user through Razor and confirm PAR completes without `Invalid scopes`. Check that users and unrelated realm configuration remain intact. These checks do not replace the backup/export.
+
+PowerShell/Windows Terminal may display a secure-paste warning when multi-line text is pasted. Review the content and run reviewed commands one at a time; do not disable or bypass paste protections. Never paste passwords, client secrets, or access tokens into commands or the console. The backup commands above contain no credentials.
 
 ## Client and permission inventory
 
