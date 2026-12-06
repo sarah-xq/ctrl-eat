@@ -1,12 +1,13 @@
 using User.Data;
 using User.Domain.Entities;
+using User.TestSupport;
 
 namespace User.UnitTests;
 
 public sealed class ProfilePictureStorageTests : IDisposable
 {
-    private static readonly byte[] FirstJpeg = [0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9];
-    private static readonly byte[] SecondJpeg = [0xFF, 0xD8, 0x03, 0x04, 0xFF, 0xD9];
+    private static readonly byte[] FirstJpeg = TestImages.Jpeg();
+    private static readonly byte[] SecondJpeg = TestImages.JpegOfSize(512);
 
     private readonly string directory = Path.Combine(
         Path.GetTempPath(),
