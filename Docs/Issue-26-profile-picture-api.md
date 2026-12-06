@@ -4,8 +4,8 @@
 
 | Operation | Policy | Success | Failure |
 | --- | --- | --- | --- |
-| `PUT /api/users/me/profile-picture` multipart field `file` | `users.write` | `200` profile-picture metadata | `400`, `401`, `403`, `502` |
-| `GET /api/users/me/profile-picture` | `users.read` | `200` private image bytes | `401`, `403`, `404`, `502` |
+| `PUT /api/users/me/profile-picture` multipart field `file` | `users.write` | `200` profile-picture metadata | `400`, `401`, `403`, `429`, `503` |
+| `GET /api/users/me/profile-picture` | `users.read` | `200` private image bytes | `401`, `403`, `404`, `503` |
 
 The API derives account identity exclusively from validated `iss` and `sub`
 claims. It does not accept a route ID or client identity field.
@@ -40,5 +40,12 @@ reference, and cleans up only the uncommitted object on profile-save failure.
 Because every write uses a new object name, a failed replacement leaves the
 previously saved image readable with unchanged metadata. If a previous object
 is replaced successfully, deletion of the previous object is best-effort
-cleanup; storage/provider failures return a generic `502` and do not expose
+cleanup; storage/provider failures return a generic `503` and do not expose
 credentials or provider details.
+
+## Private response headers
+
+The private image response sets `Cache-Control: private, no-store`,
+`X-Content-Type-Options: nosniff`, `Vary: Authorization`, and
+`Content-Disposition: inline` so neither a shared cache nor another caller can
+reuse the bytes.

@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using User.Domain.Entities;
@@ -32,6 +34,9 @@ public partial class Program
                 ?? throw new InvalidOperationException("ProfilePictures:StoragePath is required outside Development.");
         builder.Services.AddSingleton<IProfilePictureStorage>(
             new LocalProfilePictureStorage(Path.GetFullPath(pictureStoragePath)));
+        builder.Services.AddProblemDetails(options =>
+            options.CustomizeProblemDetails = context =>
+                context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier);
         builder.Services.AddControllers();
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -45,6 +50,9 @@ public partial class Program
                 {
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
+                    // Pin the accepted signing algorithm instead of accepting
+                    // any algorithm the identity provider publishes a key for.
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateIssuer = true,
                     ValidIssuer = authority.TrimEnd('/'),
                     ValidateAudience = true,
@@ -65,6 +73,24 @@ public partial class Program
                         }
 
                         return Task.CompletedTask;
+                    },
+                    OnAuthenticationFailed = context =>
+                    {
+                        AuthenticationLog(context.HttpContext).LogWarning(
+                            "Bearer token authentication failed: {Failure}.",
+                            context.Exception.GetType().Name);
+                        return Task.CompletedTask;
+                    },
+                    OnChallenge = context =>
+                    {
+                        if (context.AuthenticateFailure is not null)
+                        {
+                            AuthenticationLog(context.HttpContext).LogWarning(
+                                "Protected request challenged after failed authentication for {Path}.",
+                                context.Request.Path.ToString());
+                        }
+
+                        return Task.CompletedTask;
                     }
                 };
             });
@@ -81,6 +107,37 @@ public partial class Program
                 .RequireAssertion(context => HasScope(context.User, "users.write")));
         });
 
+        var writePermitLimit = builder.Configuration.GetValue("RateLimiting:WritePermitLimit", 10);
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(RateLimitPolicies.Writes, context =>
+            {
+                // Budget per authenticated account, with an address fallback
+                // for callers that have not authenticated yet.
+                var partitionKey = context.User.FindFirst("sub")?.Value
+                    ?? context.Connection.RemoteIpAddress?.ToString()
+                    ?? "anonymous";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = writePermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    });
+            });
+            options.OnRejected = (rejection, _) =>
+            {
+                rejection.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("User.Api.RateLimiting")
+                    .LogWarning(
+                        "Write rate limit rejected a request for {Path}.",
+                        rejection.HttpContext.Request.Path);
+                return ValueTask.CompletedTask;
+            };
+        });
+
         var clientOrigin = builder.Environment.IsDevelopment()
             ? "http://localhost:5173"
             : builder.Configuration["Cors:ClientOrigin"]
@@ -94,13 +151,27 @@ public partial class Program
             scope.ServiceProvider.GetRequiredService<UserDbContext>().Database.Migrate();
         }
 
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+            app.UseHttpsRedirection();
+        }
+
+        app.UseExceptionHandler();
+        app.UseSecurityHeaders();
         app.UseCors("Client");
         app.UseAuthentication();
+        app.UseRateLimiter();
         app.UseAuthorization();
         app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
         app.MapControllers();
         app.Run();
     }
+
+    private static ILogger AuthenticationLog(HttpContext context) =>
+        context.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("User.Api.Authentication");
 
     private static bool HasScope(ClaimsPrincipal user, string requiredScope) =>
         user.Claims

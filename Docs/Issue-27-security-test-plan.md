@@ -23,7 +23,9 @@ Required assertions:
 - allowed profile images persist and read back privately;
 - spoofed, unsupported, malformed, and oversized images return an error without
   replacing an existing image;
-- storage failures return `502` with a generic body and no secret/provider detail.
+- storage failures return `503` with a generic body and no secret/provider detail;
+- the private image response is not cacheable and carries `nosniff` and
+  `Vary: Authorization`.
 
 ## Contract tests
 

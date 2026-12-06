@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Net.Mime;
 using User.Api.Security;
 using User.Api.Services;
@@ -28,6 +29,7 @@ public sealed class UsersController(
 
     [HttpPut("me/calorie-goal")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
+    [EnableRateLimiting(RateLimitPolicies.Writes)]
     public async Task<ActionResult<CalorieGoalResponse>> SetCalorieGoal(
         [FromBody] CalorieGoalRequest? request,
         CancellationToken ct)
@@ -48,6 +50,7 @@ public sealed class UsersController(
 
     [HttpPut("me/profile-picture")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
+    [EnableRateLimiting(RateLimitPolicies.Writes)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ProfilePictureRules.MaximumSizeBytes + MultipartOverheadAllowance)]
     [RequestFormLimits(
@@ -88,7 +91,7 @@ public sealed class UsersController(
         }
         catch (ProfilePictureStorageException)
         {
-            return StatusCode(StatusCodes.Status502BadGateway,
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "Profile picture storage is unavailable." });
         }
     }
@@ -114,7 +117,7 @@ public sealed class UsersController(
         }
         catch
         {
-            return StatusCode(StatusCodes.Status502BadGateway,
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "Profile picture storage is unavailable." });
         }
 
@@ -130,6 +133,13 @@ public sealed class UsersController(
             ProfilePictureFormat.WebP => "image/webp",
             _ => throw new InvalidOperationException("Unsupported profile-picture format.")
         };
+
+        // The image is account-private: never let a browser or proxy reuse it
+        // for another caller, and never let a client re-interpret its bytes.
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Vary"] = "Authorization";
+        Response.Headers.ContentDisposition = "inline";
         return File(stream, contentType);
     }
 

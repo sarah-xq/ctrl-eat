@@ -4,7 +4,7 @@ From the repository root, start the three components in separate terminals. The 
 
 1. Start Keycloak with `docker compose -f dev/user-identity/compose.yaml up`. The supplied development realm allows local demo registration. Its issuer is http://localhost:8082/realms/ctrl-eat.
 2. Run `dotnet run --project src/User.Api`. This starts the API at http://localhost:5103 and applies the EF Core migration to a local SQLite database.
-3. In `src/User.Client`, run `npm ci` and `npm run dev`. Open http://localhost:5173. Select **Sign in**, register a disposable local account, and set a goal. Reload to see the saved value. Try zero to see the validation error.
+3. In `src/User.Client`, run `npm ci` and `npm run dev`. Open http://localhost:5173. Select **Sign in**, register a disposable local account, enrol an authenticator app when the realm asks for OTP (the development realm requires MFA enrolment), and set a goal. Reload to see the saved value. Try zero to see the validation error.
 
 ## Contract and security
 

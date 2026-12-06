@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -32,14 +34,34 @@ public sealed class UserProfileApiTests : IDisposable
         $"ctrleat-pictures-{Guid.NewGuid():N}");
 
     private WebApplicationFactory<Program> OpenApi(
-        IProfilePictureStorage? storageService = null) => new WebApplicationFactory<Program>()
+        IProfilePictureStorage? storageService = null,
+        string? environment = null,
+        ILoggerProvider? loggerProvider = null,
+        Dictionary<string, string>? settings = null) => new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
+            if (environment is not null)
+            {
+                builder.UseEnvironment(environment);
+            }
+
             builder.UseSetting("ConnectionStrings:User", $"Data Source={database};Pooling=False");
             builder.UseSetting("Authentication:Authority", Issuer);
             builder.UseSetting("Authentication:Audience", Audience);
+            builder.UseSetting("Cors:ClientOrigin", "https://client.example.test");
+            builder.UseSetting("ProfilePictures:StoragePath", pictureDirectory);
+            foreach (var setting in settings ?? [])
+            {
+                builder.UseSetting(setting.Key, setting.Value);
+            }
+
             builder.ConfigureTestServices(services =>
             {
+                if (loggerProvider is not null)
+                {
+                    services.AddSingleton(loggerProvider);
+                }
+
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     var discovery = new OpenIdConnectConfiguration { Issuer = Issuer };
@@ -54,7 +76,7 @@ public sealed class UserProfileApiTests : IDisposable
 
     private string Token(string subject = "alice", string scope = "users.read users.write",
         string issuer = Issuer, string audience = Audience, bool expired = false, RSA? otherKey = null,
-        bool includeSubject = true)
+        bool includeSubject = true, string algorithm = SecurityAlgorithms.RsaSha256)
     {
         var now = DateTime.UtcNow;
         var key = new RsaSecurityKey(otherKey ?? signingKey) { KeyId = "test" };
@@ -63,7 +85,7 @@ public sealed class UserProfileApiTests : IDisposable
             : new[] { new Claim("scope", scope) };
         var jwt = new JwtSecurityToken(issuer, audience,
             claims, now.AddHours(-2),
-            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
+            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, algorithm));
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 
@@ -91,6 +113,81 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task ResponsesCarrySecurityHeadersAndHstsOutsideDevelopment()
+    {
+        using var host = OpenApi(environment: "Production");
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://api.example.test")
+        });
+
+        using var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Contains(
+            "default-src 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains(
+            "max-age=",
+            Assert.Single(response.Headers.GetValues("Strict-Transport-Security")));
+    }
+
+    [Fact]
+    public async Task WriteRoutesAreRateLimitedPerAccount()
+    {
+        using var host = OpenApi(settings: new Dictionary<string, string>
+        {
+            ["RateLimiting:WritePermitLimit"] = "3"
+        });
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.PutAsJsonAsync(
+                    "/api/users/me/calorie-goal",
+                    new { calorieGoal = 2000 + attempt })).StatusCode);
+        }
+
+        Assert.Equal(
+            HttpStatusCode.TooManyRequests,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 2100 })).StatusCode);
+
+        using (var upload = PictureUpload(TestImages.Jpeg()))
+        {
+            Assert.Equal(
+                HttpStatusCode.TooManyRequests,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        // Another account keeps its own write budget.
+        UseToken(client, Token(subject: "bob"));
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 1900 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task DevelopmentResponsesCarryHeadersWithoutHsts()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
+    }
+
+    [Fact]
     public async Task PublicHealthAndInvalidBearerRequests()
     {
         using var host = OpenApi();
@@ -99,7 +196,8 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
         using var forged = RSA.Create(2048);
         foreach (var token in new[] { "garbage", Token(expired: true), Token(issuer: "https://impostor.test"),
-            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false) })
+            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false),
+            Token(algorithm: SecurityAlgorithms.RsaSha512), Token(algorithm: SecurityAlgorithms.RsaSsaPssSha256) })
         {
             UseToken(client, token);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
@@ -284,6 +382,32 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task PrivatePictureResponseIsNotCacheable()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        using (var upload = PictureUpload(TestImages.Jpeg()))
+        {
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        var cacheControl = Assert.Single(image.Headers.GetValues("Cache-Control"));
+        Assert.Contains("private", cacheControl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no-store", cacheControl, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("nosniff", Assert.Single(image.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Contains(
+            "Authorization",
+            Assert.Single(image.Headers.GetValues("Vary")),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FiveMebibyteUploadIsAcceptedAndOneByteOverIsRejected()
     {
         using var host = OpenApi();
@@ -312,7 +436,50 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
-    public async Task StorageFailureReturnsSafeBadGatewayWithoutSecretDetails()
+    public async Task UnhandledFailuresReturnProblemDetailsWithoutInternalDetail()
+    {
+        var logger = new CollectingLoggerProvider();
+        using var host = OpenApi(
+            new UnexpectedProfilePictureStorage(),
+            environment: "Production",
+            loggerProvider: logger);
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        using var upload = PictureUpload(TestImages.Jpeg());
+        using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("internal-secret-detail", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("traceId", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task AuthenticationFailuresAreLoggedWithoutTokenContent()
+    {
+        var logger = new CollectingLoggerProvider();
+        using var host = OpenApi(loggerProvider: logger);
+        using var client = host.CreateClient();
+        using var forged = RSA.Create(2048);
+        var token = Token(otherKey: forged);
+        UseToken(client, token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.GetAsync("/api/users/me")).StatusCode);
+
+        var warnings = logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ToArray();
+        Assert.NotEmpty(warnings);
+        Assert.Contains(
+            warnings,
+            entry => entry.Message.Contains("authentication failed", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(warnings, entry => entry.Message.Contains(token, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StorageFailureReturnsSafeServiceUnavailableWithoutSecretDetails()
     {
         var storage = new FailingProfilePictureStorage();
         using var host = OpenApi(storage);
@@ -325,7 +492,7 @@ public sealed class UserProfileApiTests : IDisposable
         upload.Add(file, "file", "profile.jpg");
 
         using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
-        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("storage-secret", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("account-key", body, StringComparison.OrdinalIgnoreCase);
@@ -361,7 +528,7 @@ public sealed class UserProfileApiTests : IDisposable
             replacementUpload.Add(file, "file", "profile.jpg");
             using var failed = await client.PutAsync(
                 "/api/users/me/profile-picture", replacementUpload);
-            Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
             Assert.DoesNotContain(
                 "storage-secret",
                 await failed.Content.ReadAsStringAsync(),
@@ -440,6 +607,55 @@ public sealed class UserProfileApiTests : IDisposable
         {
             Directory.Delete(pictureDirectory, recursive: true);
         }
+    }
+
+    private sealed class CollectingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<(LogLevel Level, string Message)> entries = new();
+
+        public IReadOnlyCollection<(LogLevel Level, string Message)> Entries => entries;
+
+        public ILogger CreateLogger(string categoryName) => new Collector(this);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collector(CollectingLoggerProvider owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter) =>
+                owner.entries.Enqueue((logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed class UnexpectedProfilePictureStorage : IProfilePictureStorage
+    {
+        public Task<ProfilePictureReference> StoreAsync(
+            string accountKey,
+            ProfilePictureUpload upload,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(
+                "internal-secret-detail: unexpected provider response");
+
+        public Task<Stream?> OpenReadAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(
+                "internal-secret-detail: unexpected provider response");
+
+        public Task DeleteAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            Task.CompletedTask;
     }
 
     private sealed class FailingAfterFirstWriteStorage(IProfilePictureStorage inner)
