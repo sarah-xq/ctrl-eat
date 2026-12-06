@@ -229,6 +229,61 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task PictureRoutesRequireAuthenticationAndScopes()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        var image = TestImages.Jpeg();
+
+        // No credentials at all.
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.GetAsync("/api/users/me/profile-picture")).StatusCode);
+        using (var anonymousUpload = PictureUpload(image))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PutAsync("/api/users/me/profile-picture", anonymousUpload)).StatusCode);
+        }
+
+        // Expired credentials are rejected on both routes.
+        UseToken(client, Token(expired: true));
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.GetAsync("/api/users/me/profile-picture")).StatusCode);
+        using (var expiredUpload = PictureUpload(image))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await client.PutAsync("/api/users/me/profile-picture", expiredUpload)).StatusCode);
+        }
+
+        // A read-only token cannot upload, even though it can read.
+        UseToken(client, Token(scope: "users.read"));
+        using (var readOnlyUpload = PictureUpload(image))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await client.PutAsync("/api/users/me/profile-picture", readOnlyUpload)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.GetAsync("/api/users/me/profile-picture")).StatusCode);
+
+        // A write-only token can upload but cannot read the private image back.
+        UseToken(client, Token(scope: "users.write"));
+        using (var writeUpload = PictureUpload(image))
+        {
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", writeUpload)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.GetAsync("/api/users/me/profile-picture")).StatusCode);
+
+        // The designated read scope returns the saved bytes.
+        UseToken(client, Token(scope: "users.read"));
+        using var read = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(image, await read.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
     public async Task FiveMebibyteUploadIsAcceptedAndOneByteOverIsRejected()
     {
         using var host = OpenApi();
