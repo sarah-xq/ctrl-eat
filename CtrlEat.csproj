@@ -19,12 +19,23 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="src\CtrlEat.AppHost\AppHost.cs" />
+    <Compile Include="src\CtrlEat.Contracts\IngredientLookupResponse.cs" />
+    <Compile Include="src\CtrlEat.Contracts\StoredIngredientResponse.cs" />
+    <Compile Include="src\CtrlEat.ServiceDefaults\Extensions.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="src\Recipe.Api\appsettings.json" />
     <Content Include="src\Recipe.Api\Properties\launchSettings.json" />
   </ItemGroup>
 
   <ItemGroup>
+    <None Include=".github\copilot-instructions.md" />
     <None Include="dev\user-identity\repair-identity-scopes.ps1" />
+    <None Include="src\CtrlEat.AppHost\CtrlEat.AppHost.csproj" />
+    <None Include="src\CtrlEat.Contracts\CtrlEat.Contracts.csproj" />
+    <None Include="src\CtrlEat.ServiceDefaults\CtrlEat.ServiceDefaults.csproj" />
     <None Include="src\Recipe.Api\Recipe.Api.csproj" />
     <None Include="src\Recipe.Data\Recipe.Data.csproj" />
     <None Include="src\Recipe.Domain\Recipe.Domain.csproj" />

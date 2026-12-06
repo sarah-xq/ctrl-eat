@@ -1,3 +1,5 @@
+using CtrlEat.Contracts;
+
 namespace GroceryList.Api.DTOs;
 
 public sealed record GroceryListResponse(

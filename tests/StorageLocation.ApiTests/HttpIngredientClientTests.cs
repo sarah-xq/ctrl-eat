@@ -67,6 +67,7 @@ public sealed class HttpIngredientClientTests
     [InlineData("{\"id\":8,\"name\":\"Milk\",\"foodGroup\":\"Dairy\",\"calories\":61}")]
     [InlineData("{\"id\":7,\"name\":\" \",\"foodGroup\":\"Dairy\",\"calories\":61}")]
     [InlineData("{\"id\":7,\"name\":\"Milk\",\"foodGroup\":\" \",\"calories\":61}")]
+    [InlineData("{\"id\":7,\"name\":\"Milk\",\"foodGroup\":\"Dairy\"}")]
     public async Task MalformedOrMismatchedResponsesAreInvalid(string content)
     {
         using var client = CreateClient(HttpStatusCode.OK, content);

@@ -11,6 +11,7 @@ public partial class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
         var authority = builder.Configuration["Authentication:Authority"]
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
@@ -80,7 +81,7 @@ public partial class Program
         }));
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        app.MapDefaultEndpoints();
 
         using (var scope = app.Services.CreateScope())
         {

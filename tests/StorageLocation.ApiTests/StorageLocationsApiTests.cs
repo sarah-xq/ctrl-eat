@@ -356,7 +356,9 @@ public sealed class StorageLocationsApiTests
         {
             builder.UseEnvironment(environment);
             builder.UseSetting("ConnectionStrings:StorageLocation", $"Data Source={databasePath};Pooling=False");
-            builder.UseSetting("IngredientApi:BaseUrl", "http://ingredient.test/");
+            builder.UseSetting("IngredientApi:BaseUrl", environment == "Production"
+                ? "https://ingredient.test/"
+                : "http://ingredient.test/");
             builder.UseSetting("IngredientApi:TokenEndpoint", "http://127.0.0.1:1/token");
             builder.UseSetting("IngredientApi:ClientId", "storage-test-service");
             builder.UseSetting("IngredientApi:ClientSecret", "test-secret");

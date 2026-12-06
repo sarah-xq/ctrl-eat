@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using CtrlEat.Contracts;
 using Microsoft.Extensions.Options;
 
 namespace GroceryList.Api.Clients;
@@ -71,10 +71,10 @@ public sealed class HttpIngredientClient(
                     $"Ingredient service returned unexpected HTTP {(int)response.StatusCode}.");
             }
 
-            IngredientResponse? ingredient;
+            IngredientLookupResponse? ingredient;
             try
             {
-                ingredient = await response.Content.ReadFromJsonAsync<IngredientResponse>(JsonOptions, cancellationToken);
+                ingredient = await response.Content.ReadFromJsonAsync<IngredientLookupResponse>(JsonOptions, cancellationToken);
             }
             catch (IOException exception)
             {
@@ -101,17 +101,5 @@ public sealed class HttpIngredientClient(
 
             return new IngredientLookupResult(ingredient.Id, ingredient.Name, ingredient.FoodGroup, ingredient.Calories);
         }
-    }
-
-    private sealed class IngredientResponse
-    {
-        [JsonRequired]
-        public int Id { get; init; }
-        [JsonRequired]
-        public string Name { get; init; } = string.Empty;
-        [JsonRequired]
-        public string FoodGroup { get; init; } = string.Empty;
-        [JsonRequired]
-        public decimal Calories { get; init; }
     }
 }

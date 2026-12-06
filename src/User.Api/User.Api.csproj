@@ -9,6 +9,7 @@
   <ItemGroup>
 	<ProjectReference Include="..\User.Data\User.Data.csproj" />
 	<ProjectReference Include="..\User.Domain\User.Domain.csproj" />
+	<ProjectReference Include="..\CtrlEat.ServiceDefaults\CtrlEat.ServiceDefaults.csproj" />
 	<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14" PrivateAssets="all" />
   </ItemGroup>

@@ -1,3 +1,5 @@
+using CtrlEat.Contracts;
+
 namespace StorageLocation.Api.DTOs;
 
 public sealed class StorageLocationResponse

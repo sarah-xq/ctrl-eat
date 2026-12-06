@@ -12,20 +12,26 @@ public partial class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
         var authority = builder.Configuration["Authentication:Authority"]
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
             ?? "ctrleat-mealplans";
+        var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         var ingredientUrl = builder.Configuration["LookupServices:IngredientBaseUrl"];
         if (!Uri.TryCreate(ingredientUrl, UriKind.Absolute, out var ingredientUri)
-            || ingredientUri.Scheme is not ("http" or "https"))
+            || (ingredientUri.Scheme is not ("http" or "https")
+                && !(localTransport && ingredientUri.Scheme == "https+http"))
+            || (!localTransport && ingredientUri.Scheme != Uri.UriSchemeHttps))
         {
             throw new InvalidOperationException("LookupServices:IngredientBaseUrl must be an absolute HTTP or HTTPS URL.");
         }
 
         var recipeUrl = builder.Configuration["LookupServices:RecipeBaseUrl"];
         if (!Uri.TryCreate(recipeUrl, UriKind.Absolute, out var recipeUri)
-            || recipeUri.Scheme is not ("http" or "https"))
+            || (recipeUri.Scheme is not ("http" or "https")
+                && !(localTransport && recipeUri.Scheme == "https+http"))
+            || (!localTransport && recipeUri.Scheme != Uri.UriSchemeHttps))
         {
             throw new InvalidOperationException("LookupServices:RecipeBaseUrl must be an absolute HTTP or HTTPS URL.");
         }
@@ -123,7 +129,7 @@ public partial class Program
 
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        app.MapDefaultEndpoints();
         app.MapControllers();
         app.Run();
     }

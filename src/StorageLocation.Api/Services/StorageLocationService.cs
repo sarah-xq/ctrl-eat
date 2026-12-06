@@ -1,5 +1,6 @@
 using StorageLocation.Api.Clients;
 using StorageLocation.Api.DTOs;
+using CtrlEat.Contracts;
 using StorageLocation.Data.Repositories;
 using DomainStorageLocation = StorageLocation.Domain.Entities.StorageLocation;
 

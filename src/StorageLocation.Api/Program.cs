@@ -12,6 +12,7 @@ public partial class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
         var authority = builder.Configuration["Authentication:Authority"]
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
@@ -19,8 +20,11 @@ public partial class Program
         var connectionString = builder.Configuration.GetConnectionString("StorageLocation")
             ?? throw new InvalidOperationException("ConnectionStrings:StorageLocation is required.");
         var ingredientApiBaseUrl = builder.Configuration["IngredientApi:BaseUrl"];
+        var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         if (!Uri.TryCreate(ingredientApiBaseUrl, UriKind.Absolute, out var ingredientApiUri)
-            || ingredientApiUri.Scheme is not ("http" or "https"))
+            || (ingredientApiUri.Scheme is not ("http" or "https")
+                && !(localTransport && ingredientApiUri.Scheme == "https+http"))
+            || (!localTransport && ingredientApiUri.Scheme != Uri.UriSchemeHttps))
         {
             throw new InvalidOperationException("IngredientApi:BaseUrl must be configured as an absolute HTTP or HTTPS URL.");
         }
@@ -108,7 +112,7 @@ public partial class Program
         app.UseAuthentication();
         app.UseAuthorization();
 
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        app.MapDefaultEndpoints();
         using (var scope = app.Services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<StorageLocationDbContext>().Database.Migrate();

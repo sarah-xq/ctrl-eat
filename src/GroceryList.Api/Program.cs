@@ -8,11 +8,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddServiceDefaults();
 var connectionString = builder.Configuration.GetConnectionString("GroceryList")
     ?? throw new InvalidOperationException("ConnectionStrings:GroceryList is required.");
 var ingredientApiBaseUrl = builder.Configuration["IngredientApi:BaseUrl"];
+var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
 if (!Uri.TryCreate(ingredientApiBaseUrl, UriKind.Absolute, out var ingredientApiUri)
-    || ingredientApiUri.Scheme is not ("http" or "https"))
+    || (ingredientApiUri.Scheme is not ("http" or "https")
+        && !(localTransport && ingredientApiUri.Scheme == "https+http"))
+    || (!localTransport && ingredientApiUri.Scheme != Uri.UriSchemeHttps))
 {
     throw new InvalidOperationException("IngredientApi:BaseUrl must be configured as an absolute HTTP or HTTPS URL.");
 }
@@ -101,7 +105,7 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapDefaultEndpoints();
 
 using (var scope = app.Services.CreateScope())
 {

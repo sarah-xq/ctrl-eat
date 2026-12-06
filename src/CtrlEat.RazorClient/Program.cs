@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using CtrlEat.RazorClient.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddServiceDefaults();
+var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
 
 builder.Services.AddRazorPages(options =>
 {
@@ -21,8 +23,9 @@ builder.Services.AddHttpClient("IngredientApi", client =>
     var baseUrl = builder.Configuration["IngredientApi:BaseUrl"]
         ?? throw new InvalidOperationException("IngredientApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("IngredientApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -35,8 +38,9 @@ builder.Services.AddHttpClient("RecipeApi", client =>
     var baseUrl = builder.Configuration["RecipeApi:BaseUrl"]
         ?? throw new InvalidOperationException("RecipeApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("RecipeApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -49,8 +53,9 @@ builder.Services.AddHttpClient("StorageLocationApi", client =>
     var baseUrl = builder.Configuration["StorageLocationApi:BaseUrl"]
         ?? throw new InvalidOperationException("StorageLocationApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("StorageLocationApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -63,8 +68,9 @@ builder.Services.AddHttpClient("GroceryListApi", client =>
     var baseUrl = builder.Configuration["GroceryListApi:BaseUrl"]
         ?? throw new InvalidOperationException("GroceryListApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("GroceryListApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -77,8 +83,9 @@ builder.Services.AddHttpClient("DailyMealPlanApi", client =>
     var baseUrl = builder.Configuration["DailyMealPlanApi:BaseUrl"]
         ?? throw new InvalidOperationException("DailyMealPlanApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("DailyMealPlanApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -91,8 +98,9 @@ builder.Services.AddHttpClient("UserApi", client =>
     var baseUrl = builder.Configuration["UserApi:BaseUrl"]
         ?? throw new InvalidOperationException("UserApi:BaseUrl is required.");
     if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
-        || apiUri.Scheme is not ("http" or "https")
-        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+        || (apiUri.Scheme is not ("http" or "https")
+            && !(localTransport && apiUri.Scheme == "https+http"))
+        || (!localTransport && apiUri.Scheme != Uri.UriSchemeHttps))
     {
         throw new InvalidOperationException("UserApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
     }
@@ -156,6 +164,7 @@ app.MapGet("/logout", async (HttpContext context) =>
     await context.SignOutAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties { RedirectUri = "/" });
 });
 app.MapRazorPages();
+app.MapDefaultEndpoints();
 app.Run();
 
 public partial class Program { }

@@ -1,5 +1,6 @@
 using GroceryList.Api.Clients;
 using GroceryList.Api.DTOs;
+using CtrlEat.Contracts;
 using GroceryList.Data.Repositories;
 using DomainGroceryList = GroceryList.Domain.Entities.GroceryList;
 

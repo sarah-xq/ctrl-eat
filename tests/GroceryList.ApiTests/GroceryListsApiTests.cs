@@ -305,7 +305,7 @@ public sealed class GroceryListsApiTests
     [Fact]
     public async Task ProductionEnvironmentUsesConfiguredDependencyAndDoesNotSimulateIngredients()
     {
-        using var host = CreateHost(environment: "Production", ingredientApiBaseUrl: "http://127.0.0.1:1/");
+        using var host = CreateHost(environment: "Production", ingredientApiBaseUrl: "https://127.0.0.1:1/");
 
         using var response = await host.Client.PostAsJsonAsync(
             "/api/GroceryLists", Request(new DateTime(2026, 11, 12), [1]));

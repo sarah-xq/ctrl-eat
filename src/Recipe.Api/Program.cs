@@ -13,6 +13,7 @@ public partial class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
         var authority = builder.Configuration["Authentication:Authority"]
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
@@ -20,8 +21,11 @@ public partial class Program
         var connectionString = builder.Configuration.GetConnectionString("Recipe")
             ?? throw new InvalidOperationException("ConnectionStrings:Recipe is required.");
         var dependency = builder.Configuration.GetSection("IngredientApi").Get<RecipeDependencyOptions>() ?? new();
+        var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         if (!Uri.TryCreate(dependency.BaseUrl, UriKind.Absolute, out var ingredientBaseUri)
-            || ingredientBaseUri.Scheme is not ("http" or "https"))
+            || (ingredientBaseUri.Scheme is not ("http" or "https")
+                && !(localTransport && ingredientBaseUri.Scheme == "https+http"))
+            || (!localTransport && ingredientBaseUri.Scheme != Uri.UriSchemeHttps))
             throw new InvalidOperationException("IngredientApi:BaseUrl must be an absolute HTTP or HTTPS URL.");
         if (!Uri.TryCreate(dependency.TokenEndpoint, UriKind.Absolute, out var tokenEndpointUri)
             || tokenEndpointUri.Scheme is not ("http" or "https"))
@@ -94,7 +98,7 @@ public partial class Program
         app.UseExceptionHandler();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        app.MapDefaultEndpoints();
         using (var scope = app.Services.CreateScope())
             scope.ServiceProvider.GetRequiredService<RecipeDbContext>().Database.Migrate();
         app.MapControllers();

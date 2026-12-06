@@ -7,6 +7,7 @@
   <ItemGroup>
 	<ProjectReference Include="../Recipe.Data/Recipe.Data.csproj" />
 	<ProjectReference Include="../Recipe.Domain/Recipe.Domain.csproj" />
+	<ProjectReference Include="../CtrlEat.ServiceDefaults/CtrlEat.ServiceDefaults.csproj" />
 	<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
   </ItemGroup>
 </Project>
