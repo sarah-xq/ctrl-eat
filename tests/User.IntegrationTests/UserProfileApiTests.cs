@@ -14,6 +14,9 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using User.Data;
+using User.Domain.Entities;
 
 namespace User.IntegrationTests;
 
@@ -23,20 +26,29 @@ public sealed class UserProfileApiTests : IDisposable
     private const string Audience = "ctrleat-users";
     private readonly string database = Path.Combine(Path.GetTempPath(), $"ctrleat-{Guid.NewGuid():N}.db");
     private readonly RSA signingKey = RSA.Create(2048);
+    private readonly string pictureDirectory = Path.Combine(
+        Path.GetTempPath(),
+        $"ctrleat-pictures-{Guid.NewGuid():N}");
 
-    private WebApplicationFactory<Program> OpenApi() => new WebApplicationFactory<Program>()
+    private WebApplicationFactory<Program> OpenApi(
+        IProfilePictureStorage? storageService = null) => new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:User", $"Data Source={database};Pooling=False");
             builder.UseSetting("Authentication:Authority", Issuer);
             builder.UseSetting("Authentication:Audience", Audience);
             builder.ConfigureTestServices(services =>
+            {
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     var discovery = new OpenIdConnectConfiguration { Issuer = Issuer };
                     discovery.SigningKeys.Add(new RsaSecurityKey(signingKey) { KeyId = "test" });
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(discovery);
-                }));
+                });
+                services.RemoveAll<IProfilePictureStorage>();
+                services.AddSingleton<IProfilePictureStorage>(
+                    storageService ?? new LocalProfilePictureStorage(pictureDirectory));
+            });
         });
 
     private string Token(string subject = "alice", string scope = "users.read users.write",
@@ -124,9 +136,187 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Equal(1800, await Goal(reader));
     }
 
+    [Fact]
+    public async Task ProfilePictureUploadAndPrivateReadUseAuthenticatedAccount()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        using var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        upload.Add(file, "file", "profile.jpg");
+
+        using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Jpeg", saved.GetProperty("format").GetString());
+        Assert.Equal(jpeg.Length, saved.GetProperty("sizeBytes").GetInt64());
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(jpeg, await image.Content.ReadAsByteArrayAsync());
+
+        UseToken(client, Token(subject: "bob"));
+        using var otherImage = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.NotFound, otherImage.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidProfilePictureDoesNotChangeSavedImage()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        var valid = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        using (var validUpload = new MultipartFormDataContent())
+        {
+            var file = new ByteArrayContent(valid);
+            file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            validUpload.Add(file, "file", "profile.jpg");
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", validUpload)).StatusCode);
+        }
+
+        using var invalidUpload = new MultipartFormDataContent();
+        var spoofed = new ByteArrayContent("GIF89a".Select(character => (byte)character).ToArray());
+        spoofed.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        invalidUpload.Add(spoofed, "file", "profile.gif");
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PutAsync("/api/users/me/profile-picture", invalidUpload)).StatusCode);
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal(valid, await image.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task OversizedAndUnsupportedUploadsAreRejected()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        using var unsupported = new MultipartFormDataContent();
+        var gif = new ByteArrayContent("GIF89a".Select(character => (byte)character).ToArray());
+        gif.Headers.ContentType = new MediaTypeHeaderValue("image/gif");
+        unsupported.Add(gif, "file", "profile.gif");
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PutAsync("/api/users/me/profile-picture", unsupported)).StatusCode);
+
+        using var oversized = new MultipartFormDataContent();
+        var bytes = new byte[ProfilePictureRules.MaximumSizeBytes + 1];
+        var image = new ByteArrayContent(bytes);
+        image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        oversized.Add(image, "file", "profile.png");
+        Assert.True((await client.PutAsync("/api/users/me/profile-picture", oversized)).StatusCode
+            is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
+    public async Task StorageFailureReturnsSafeBadGatewayWithoutSecretDetails()
+    {
+        var storage = new FailingProfilePictureStorage();
+        using var host = OpenApi(storage);
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        using var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        upload.Add(file, "file", "profile.jpg");
+
+        using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("storage-secret", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("account-key", body, StringComparison.OrdinalIgnoreCase);
+
+        using var read = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task CrossDeviceWorkflowUsesIndependentSessionsAndSharedPicture()
+    {
+        using var host = OpenApi();
+        using var deviceA = host.CreateClient();
+        using var deviceB = host.CreateClient();
+        using var otherUser = host.CreateClient();
+
+        var deviceAToken = Token(subject: "cross-device-user");
+        var deviceBToken = Token(subject: "cross-device-user");
+        UseToken(deviceA, deviceAToken);
+        UseToken(deviceB, deviceBToken);
+        UseToken(otherUser, Token(subject: "other-user"));
+
+        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        using var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(jpeg);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        upload.Add(file, "file", "profile.jpg");
+
+        using var uploaded = await deviceA.PutAsync("/api/users/me/profile-picture", upload);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+
+        using var deviceBRead = await deviceB.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, deviceBRead.StatusCode);
+        Assert.Equal(jpeg, await deviceBRead.Content.ReadAsByteArrayAsync());
+
+        using var otherRead = await otherUser.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.NotFound, otherRead.StatusCode);
+
+        using var otherUpload = new MultipartFormDataContent();
+        var otherFile = new ByteArrayContent(jpeg);
+        otherFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        otherUpload.Add(otherFile, "file", "profile.jpg");
+        using var deniedUpload = await otherUser.PutAsync(
+            "/api/users/me/profile-picture",
+            otherUpload);
+        Assert.Equal(HttpStatusCode.OK, deniedUpload.StatusCode);
+
+        using var deviceBImageAgain = await deviceB.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, deviceBImageAgain.StatusCode);
+
+        using var deviceAImageAgain = await deviceA.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(jpeg, await deviceAImageAgain.Content.ReadAsByteArrayAsync());
+    }
+
     public void Dispose()
     {
         signingKey.Dispose();
         File.Delete(database);
+        if (Directory.Exists(pictureDirectory))
+        {
+            Directory.Delete(pictureDirectory, recursive: true);
+        }
+    }
+
+    private sealed class FailingProfilePictureStorage : IProfilePictureStorage
+    {
+        public Task<ProfilePictureReference> StoreAsync(
+            string accountKey,
+            ProfilePictureUpload upload,
+            CancellationToken cancellationToken)
+        {
+            throw new IOException("storage-secret: provider credentials must not leak");
+        }
+
+        public Task<Stream?> OpenReadAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken)
+        {
+            throw new IOException("storage-secret: provider credentials must not leak");
+        }
+
+        public Task DeleteAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
     }
 }
