@@ -49,6 +49,7 @@ public partial class Program
                 {
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateIssuer = true,
                     ValidIssuer = authority.TrimEnd('/'),
                     ValidateAudience = true,

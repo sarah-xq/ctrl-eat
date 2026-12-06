@@ -55,7 +55,7 @@ public sealed class UserProfileApiTests : IDisposable
 
     private string Token(string subject = "alice", string scope = "users.read users.write",
         string issuer = Issuer, string audience = Audience, bool expired = false, RSA? otherKey = null,
-        bool includeSubject = true)
+        bool includeSubject = true, string algorithm = SecurityAlgorithms.RsaSha256)
     {
         var now = DateTime.UtcNow;
         var key = new RsaSecurityKey(otherKey ?? signingKey) { KeyId = "test" };
@@ -64,7 +64,7 @@ public sealed class UserProfileApiTests : IDisposable
             : new[] { new Claim("scope", scope) };
         var jwt = new JwtSecurityToken(issuer, audience,
             claims, now.AddHours(-2),
-            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
+            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, algorithm));
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 
@@ -89,7 +89,8 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
         using var forged = RSA.Create(2048);
         foreach (var token in new[] { "garbage", Token(expired: true), Token(issuer: "https://impostor.test"),
-            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false) })
+            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false),
+            Token(algorithm: SecurityAlgorithms.RsaSha512), Token(algorithm: SecurityAlgorithms.RsaSsaPssSha256) })
         {
             UseToken(client, token);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
@@ -226,6 +227,65 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task FiveMebibyteUploadIsAcceptedAndOneByteOverIsRejected()
+    {
+        using var host = OpenApi();
+        host.UseKestrel(0);
+        using var client = host.CreateClient();
+        UseToken(client, Token());
+
+        const string contentType = "image/jpeg";
+        const string route = "/api/users/me/profile-picture";
+        var atLimit = CreatePaddedJpeg((int)ProfilePictureRules.MaximumSizeBytes);
+        using var upload = CreateUpload(atLimit, contentType);
+        using var accepted = await client.PutAsync(route, upload);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+
+        var overLimit = CreatePaddedJpeg(atLimit.Length + 1);
+        using var oversized = CreateUpload(overLimit, contentType);
+        using var rejected = await client.PutAsync(route, oversized);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+        using var read = await client.GetAsync(route);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(atLimit, await read.Content.ReadAsByteArrayAsync());
+    }
+
+    [Theory]
+    [InlineData(null, false, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized)]
+    [InlineData("users.read users.write", true, HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized)]
+    [InlineData("users.read", false, HttpStatusCode.Forbidden, HttpStatusCode.OK)]
+    [InlineData("users.write", false, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    public async Task PictureRoutesEnforceTheirOwnScope(
+        string? scope, bool expired, HttpStatusCode uploadStatus, HttpStatusCode readStatus)
+    {
+        const string route = "/api/users/me/profile-picture";
+        using var host = OpenApi();
+        using var setup = host.CreateClient();
+        UseToken(setup, Token(scope: "users.write"));
+        var picture = CreateImage("image/jpeg");
+        using var original = CreateUpload(picture, "image/jpeg");
+        using var seeded = await setup.PutAsync(route, original);
+        Assert.Equal(HttpStatusCode.OK, seeded.StatusCode);
+
+        using var client = host.CreateClient();
+        if (scope is not null)
+        {
+            UseToken(client, Token(scope: scope, expired: expired));
+        }
+
+        using var attempt = CreateUpload(picture, "image/jpeg");
+        using var upload = await client.PutAsync(route, attempt);
+        using var read = await client.GetAsync(route);
+        Assert.Equal(uploadStatus, upload.StatusCode);
+        Assert.Equal(readStatus, read.StatusCode);
+        if (readStatus == HttpStatusCode.OK)
+        {
+            Assert.Equal(picture, await read.Content.ReadAsByteArrayAsync());
+        }
+    }
+
+    [Fact]
     public async Task StorageFailureReturnsSafeBadGatewayWithoutSecretDetails()
     {
         var storage = new FailingProfilePictureStorage();
@@ -278,17 +338,20 @@ public sealed class UserProfileApiTests : IDisposable
         using var otherRead = await otherUser.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.NotFound, otherRead.StatusCode);
 
-        using var otherUpload = new MultipartFormDataContent();
-        var otherFile = new ByteArrayContent(jpeg);
-        otherFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        otherUpload.Add(otherFile, "file", "profile.jpg");
-        using var deniedUpload = await otherUser.PutAsync(
-            "/api/users/me/profile-picture",
-            otherUpload);
-        Assert.Equal(HttpStatusCode.OK, deniedUpload.StatusCode);
+        var otherPicture = CreateImage("image/png", SKColors.Blue);
+        using var otherUpload = CreateUpload(otherPicture, "image/png");
+        using var otherUploadResponse = await otherUser.PutAsync("/api/users/me/profile-picture", otherUpload);
+        Assert.Equal(HttpStatusCode.OK, otherUploadResponse.StatusCode);
+
+        using var otherPictureRead = await otherUser.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, otherPictureRead.StatusCode);
+        Assert.Equal("image/png", otherPictureRead.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(otherPicture, await otherPictureRead.Content.ReadAsByteArrayAsync());
 
         using var deviceBImageAgain = await deviceB.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.OK, deviceBImageAgain.StatusCode);
+        Assert.Equal("image/jpeg", deviceBImageAgain.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(jpeg, await deviceBImageAgain.Content.ReadAsByteArrayAsync());
 
         using var deviceAImageAgain = await deviceA.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(jpeg, await deviceAImageAgain.Content.ReadAsByteArrayAsync());
@@ -371,6 +434,36 @@ public sealed class UserProfileApiTests : IDisposable
         file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         upload.Add(file, "file", "profile.jpg");
         return upload;
+    }
+
+    private static byte[] CreatePaddedJpeg(int size)
+    {
+        var original = CreateImage("image/jpeg");
+        var padded = new byte[size];
+        original.AsSpan(0, 2).CopyTo(padded);
+        var offset = 2;
+        var paddingEnd = size - (original.Length - 2);
+
+        // Insert legal JPEG comment segments before the original image data.
+        while (offset < paddingEnd)
+        {
+            var remaining = paddingEnd - offset;
+            var segmentSize = Math.Min(remaining, ushort.MaxValue + 2);
+            if (remaining - segmentSize is > 0 and < 4)
+            {
+                segmentSize -= 4 - (remaining - segmentSize);
+            }
+
+            padded[offset] = 0xff;
+            padded[offset + 1] = 0xfe;
+            var fieldSize = segmentSize - 2;
+            padded[offset + 2] = (byte)(fieldSize >> 8);
+            padded[offset + 3] = (byte)fieldSize;
+            offset += segmentSize;
+        }
+
+        original.AsSpan(2).CopyTo(padded.AsSpan(offset));
+        return padded;
     }
 
     private static byte[] CreateImage(string contentType, SKColor? color = null)

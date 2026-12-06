@@ -13,6 +13,8 @@ public sealed class UsersController(
     UserProfileService service,
     UserProfilePictureService profilePictures) : ControllerBase
 {
+    private const long MaximumMultipartRequestBytes = ProfilePictureRules.MaximumSizeBytes + 64 * 1024;
+
     [HttpGet("me")]
     [Authorize(Policy = SecurityPolicies.UsersRead)]
     public async Task<ActionResult<CalorieGoalResponse>> GetMe(CancellationToken ct)
@@ -45,8 +47,8 @@ public sealed class UsersController(
     [HttpPut("me/profile-picture")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(5 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 5 * 1024 * 1024)]
+    [RequestSizeLimit(MaximumMultipartRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaximumMultipartRequestBytes)]
     public async Task<ActionResult<ProfilePictureResponse>> ReplaceProfilePicture(
         IFormFile? file,
         CancellationToken ct)
