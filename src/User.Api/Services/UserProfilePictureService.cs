@@ -35,6 +35,7 @@ public sealed class UserProfilePictureService
         ProfilePictureUpload upload,
         CancellationToken cancellationToken)
     {
+        // Validate before touching storage or the saved profile reference.
         ProfilePictureRules.Validate(upload);
         var accountKey = $"{issuer}\n{subject}";
         var profile = await repository.ReadGoalAsync(issuer, subject, cancellationToken)
@@ -44,6 +45,8 @@ public sealed class UserProfilePictureService
 
         try
         {
+            // Storage implementations write a new object per call, so the image
+            // the profile still references is untouched until the save succeeds.
             stored = await storage.StoreAsync(accountKey, upload, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -59,6 +62,8 @@ public sealed class UserProfilePictureService
         }
         catch
         {
+            // Only the object that failed to be saved is removed. The previous
+            // image stays readable for the account.
             try
             {
                 await storage.DeleteAsync(stored, cancellationToken);

@@ -240,6 +240,47 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedReplacementPreservesPreviousPictureAndMetadata()
+    {
+        var storage = new FailingAfterFirstWriteStorage(
+            new LocalProfilePictureStorage(pictureDirectory));
+        using var host = OpenApi(storage);
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        var first = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        using (var firstUpload = new MultipartFormDataContent())
+        {
+            var file = new ByteArrayContent(first);
+            file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            firstUpload.Add(file, "file", "profile.jpg");
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", firstUpload)).StatusCode);
+        }
+
+        var replacement = new byte[] { 0xFF, 0xD8, 0x03, 0x04, 0xFF, 0xD9 };
+        using (var replacementUpload = new MultipartFormDataContent())
+        {
+            var file = new ByteArrayContent(replacement);
+            file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            replacementUpload.Add(file, "file", "profile.jpg");
+            using var failed = await client.PutAsync(
+                "/api/users/me/profile-picture", replacementUpload);
+            Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+            Assert.DoesNotContain(
+                "storage-secret",
+                await failed.Content.ReadAsStringAsync(),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+        Assert.Equal((long)first.Length, image.Content.Headers.ContentLength);
+        Assert.Equal(first, await image.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
     public async Task CrossDeviceWorkflowUsesIndependentSessionsAndSharedPicture()
     {
         using var host = OpenApi();
@@ -293,6 +334,35 @@ public sealed class UserProfileApiTests : IDisposable
         {
             Directory.Delete(pictureDirectory, recursive: true);
         }
+    }
+
+    private sealed class FailingAfterFirstWriteStorage(IProfilePictureStorage inner)
+        : IProfilePictureStorage
+    {
+        private int stored;
+
+        public Task<ProfilePictureReference> StoreAsync(
+            string accountKey,
+            ProfilePictureUpload upload,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref stored) > 1)
+            {
+                throw new IOException("storage-secret: provider credentials must not leak");
+            }
+
+            return inner.StoreAsync(accountKey, upload, cancellationToken);
+        }
+
+        public Task<Stream?> OpenReadAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            inner.OpenReadAsync(picture, cancellationToken);
+
+        public Task DeleteAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            inner.DeleteAsync(picture, cancellationToken);
     }
 
     private sealed class FailingProfilePictureStorage : IProfilePictureStorage

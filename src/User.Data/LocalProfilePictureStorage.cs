@@ -6,6 +6,9 @@ namespace User.Data;
 
 public sealed class LocalProfilePictureStorage : IProfilePictureStorage
 {
+    private const int AccountHashLength = 64;
+    private const int ObjectSuffixLength = 32;
+
     private readonly string rootPath;
 
     public LocalProfilePictureStorage(string rootPath)
@@ -32,19 +35,36 @@ public sealed class LocalProfilePictureStorage : IProfilePictureStorage
             ProfilePictureFormat.WebP => "webp",
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
-        var accountHash = Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes(accountKey))).ToLowerInvariant();
-        var objectName = $"{accountHash}.{extension}";
+        var accountHash = Hash(accountKey);
+
+        // Every store gets its own object name. A replacement therefore never
+        // overwrites the object that the saved profile still references.
+        var objectName = $"{accountHash}-{Guid.NewGuid():N}.{extension}";
         var filePath = Path.Combine(rootPath, objectName);
-        await using var stream = new FileStream(
-            filePath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            81920,
-            FileOptions.Asynchronous);
-        await stream.WriteAsync(upload.Content, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
+        var temporaryPath = Path.Combine(rootPath, $".{objectName}.tmp");
+
+        try
+        {
+            await using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous))
+            {
+                await stream.WriteAsync(upload.Content, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
+            }
+
+            // Publish only complete bytes so a reader never observes a partial image.
+            File.Move(temporaryPath, filePath, overwrite: false);
+        }
+        catch
+        {
+            DeleteIfPresent(temporaryPath);
+            throw;
+        }
 
         return new ProfilePictureReference(objectName, format, upload.Content.LongLength);
     }
@@ -54,12 +74,8 @@ public sealed class LocalProfilePictureStorage : IProfilePictureStorage
         CancellationToken cancellationToken)
     {
         ProfilePictureRules.ValidateReference(picture);
-        if (!IsSafeObjectName(picture.StorageKey))
-        {
-            throw new InvalidOperationException("Invalid profile picture storage key.");
-        }
+        var filePath = ResolveObjectPath(picture.StorageKey);
 
-        var filePath = Path.Combine(rootPath, picture.StorageKey);
         Stream? stream = File.Exists(filePath)
             ? new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
             : null;
@@ -71,37 +87,75 @@ public sealed class LocalProfilePictureStorage : IProfilePictureStorage
         CancellationToken cancellationToken)
     {
         ProfilePictureRules.ValidateReference(picture);
-        if (!IsSafeObjectName(picture.StorageKey))
+        var filePath = ResolveObjectPath(picture.StorageKey);
+        DeleteIfPresent(filePath);
+        return Task.CompletedTask;
+    }
+
+    private string ResolveObjectPath(string storageKey)
+    {
+        if (!IsSafeObjectName(storageKey))
         {
             throw new InvalidOperationException("Invalid profile picture storage key.");
         }
 
-        var filePath = Path.Combine(rootPath, picture.StorageKey);
-        if (File.Exists(filePath))
-        {
-            File.Delete(filePath);
-        }
-
-        return Task.CompletedTask;
+        return Path.Combine(rootPath, storageKey);
     }
 
     private static bool IsSafeObjectName(string storageKey)
     {
-        var supportedExtension = storageKey.EndsWith(".jpg", StringComparison.Ordinal)
-            || storageKey.EndsWith(".png", StringComparison.Ordinal)
-            || storageKey.EndsWith(".webp", StringComparison.Ordinal);
-        if (!supportedExtension)
+        var extensionStart = storageKey.LastIndexOf('.');
+        if (extensionStart <= 0)
         {
             return false;
         }
 
-        var hashLength = storageKey.LastIndexOf('.');
-        if (hashLength != 64)
+        var extension = storageKey[(extensionStart + 1)..];
+        if (extension is not ("jpg" or "png" or "webp"))
         {
             return false;
         }
 
-        return storageKey[..hashLength].All(char.IsAsciiHexDigitLower)
-            && storageKey[hashLength] == '.';
+        var name = storageKey[..extensionStart];
+        var suffixStart = name.IndexOf('-');
+        var accountPart = suffixStart < 0 ? name : name[..suffixStart];
+        if (accountPart.Length != AccountHashLength || !IsLowerHex(accountPart))
+        {
+            return false;
+        }
+
+        if (suffixStart < 0)
+        {
+            // Keys written before unique object names are still readable.
+            return true;
+        }
+
+        var objectPart = name[(suffixStart + 1)..];
+        return objectPart.Length == ObjectSuffixLength && IsLowerHex(objectPart);
+    }
+
+    private static bool IsLowerHex(string value) =>
+        value.All(char.IsAsciiHexDigitLower);
+
+    private static string Hash(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    private static void DeleteIfPresent(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // Cleanup is best effort; the caller reports the primary failure.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Cleanup is best effort; the caller reports the primary failure.
+        }
     }
 }

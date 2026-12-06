@@ -22,7 +22,7 @@ The Data-layer local storage implementation is a private server-side
 object-storage adapter:
 
 - account key is an issuer/subject pair;
-- storage name is a SHA-256 account hash plus allowed extension;
+- storage name is a SHA-256 account hash, a unique object id, and the allowed extension;
 - object bytes remain in server-side `profile-pictures/` storage;
 - no access token or temporary URL is returned;
 - private image retrieval goes through the authorized API route.
@@ -32,8 +32,10 @@ without changing API identity or authorization rules.
 
 ## Atomicity and failure handling
 
-The service validates before writing, writes the object, saves the profile
-reference, and cleans up an uncommitted object on profile-save failure. If a
-previous object is replaced, deletion of the previous object is best-effort
+The service validates before writing, writes a new object, saves the profile
+reference, and cleans up only the uncommitted object on profile-save failure.
+Because every write uses a new object name, a failed replacement leaves the
+previously saved image readable with unchanged metadata. If a previous object
+is replaced successfully, deletion of the previous object is best-effort
 cleanup; storage/provider failures return a generic `502` and do not expose
 credentials or provider details.
