@@ -6,7 +6,7 @@ Use .NET 10 and the same local Keycloak realm as the User service. Start each co
 2. Start Ingredient.Api with `dotnet run --project src/Ingredient.Api` (port 5162).
 3. Start Recipe.Api with `dev/user-identity/run-with-client-secret.ps1 -Application Recipe` (port 5163). Enter the generated `ctrleat-recipes-service` secret at the hidden prompt.
 4. Start DailyMealPlan.Api with `dev/user-identity/run-with-client-secret.ps1 -Application DailyMealPlan` (port 5104). It migrates its SQLite database at startup; check `http://localhost:5104/health`.
-5. Run `dotnet run --project src/DailyMealPlan.Client` and open `http://localhost:5184/MealPlans`. Sign in or register a disposable local user. For a restricted local environment with no writable Windows key store, set `Demo__EphemeralSessions=true` in the client terminal. This development-only option expires existing browser sessions when the client restarts. Saved plans stay in the API database.
+5. In another terminal, run `dev/user-identity/run-with-client-secret.ps1 -Application Razor` and enter the Razor confidential-client secret at the hidden prompt. Open `https://localhost:60627`, sign in, and navigate to **Daily Meal Plans** or `/MealPlans/Index`. The shared Razor client uses the authenticated user's server-side access token for API requests; it does not use a backend service identity for user operations.
 
 StorageLocation.Api and GroceryList.Api can be started with the same credential script using `-Application StorageLocation` and `-Application GroceryList`, respectively. They are separate callers of Ingredient.Api and are not prerequisites for the meal-plan walkthrough.
 

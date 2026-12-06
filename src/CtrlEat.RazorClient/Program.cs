@@ -12,6 +12,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/GroceryLists");
     options.Conventions.AuthorizeFolder("/Ingredients");
     options.Conventions.AuthorizeFolder("/Recipes");
+    options.Conventions.AuthorizeFolder("/MealPlans");
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("IngredientApi", client =>
@@ -70,6 +71,20 @@ builder.Services.AddHttpClient("GroceryListApi", client =>
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
 builder.Services.AddScoped<GroceryListApiClient>();
+builder.Services.AddHttpClient("DailyMealPlanApi", client =>
+{
+    var baseUrl = builder.Configuration["DailyMealPlanApi:BaseUrl"]
+        ?? throw new InvalidOperationException("DailyMealPlanApi:BaseUrl is required.");
+    if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
+        || apiUri.Scheme is not ("http" or "https")
+        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+    {
+        throw new InvalidOperationException("DailyMealPlanApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
+    }
+    client.BaseAddress = apiUri;
+    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+});
+builder.Services.AddScoped<DailyMealPlanApiClient>();
 
 var authority = builder.Configuration["Authentication:Authority"]
     ?? throw new InvalidOperationException("Authentication:Authority is required.");
@@ -100,7 +115,7 @@ builder.Services.AddAuthentication(options =>
     options.RequireHttpsMetadata = builder.Configuration.GetValue("Authentication:RequireHttpsMetadata", true);
     options.Scope.Clear();
     foreach (var scope in (builder.Configuration["Authentication:Scopes"]
-        ?? "openid profile storage-locations.read storage-locations.write grocery-lists.read grocery-lists.write ingredients.read ingredients.write recipes.read recipes.write").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        ?? "openid profile storage-locations.read storage-locations.write grocery-lists.read grocery-lists.write ingredients.read ingredients.write recipes.read recipes.write users.read users.write daily-meal-plans.read daily-meal-plans.write").Split(' ', StringSplitOptions.RemoveEmptyEntries))
     {
         options.Scope.Add(scope);
     }

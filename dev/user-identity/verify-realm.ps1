@@ -112,7 +112,7 @@ $interactiveClientScopes = @{
 	}
 	'ctrleat-razor-client' = @{
 		Default = @('basic', 'profile')
-		Optional = @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write')
+		Optional = @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write', 'users.read', 'users.write', 'daily-meal-plans.read', 'daily-meal-plans.write')
 	}
 }
 foreach ($clientId in $interactiveClientScopes.Keys) {
@@ -121,7 +121,7 @@ foreach ($clientId in $interactiveClientScopes.Keys) {
 }
 $razorSettings = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\src\CtrlEat.RazorClient\appsettings.json') | ConvertFrom-Json
 $requestedRazorScopes = @($razorSettings.Authentication.Scopes -split '\s+')
-foreach ($scopeName in @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write')) {
+foreach ($scopeName in @('storage-locations.read', 'storage-locations.write', 'grocery-lists.read', 'grocery-lists.write', 'ingredients.read', 'ingredients.write', 'recipes.read', 'recipes.write', 'users.read', 'users.write', 'daily-meal-plans.read', 'daily-meal-plans.write')) {
 	Assert-True ($requestedRazorScopes -contains $scopeName) "Razor must request scope $scopeName."
 }
 
@@ -149,6 +149,10 @@ $audiencesByScope = @{
 	'ingredients.write' = 'ctrleat-ingredients'
 	'recipes.read' = 'ctrleat-recipes'
 	'recipes.write' = 'ctrleat-recipes'
+	'users.read' = 'ctrleat-users'
+	'users.write' = 'ctrleat-users'
+	'daily-meal-plans.read' = 'ctrleat-mealplans'
+	'daily-meal-plans.write' = 'ctrleat-mealplans'
 }
 foreach ($scopeName in $audiencesByScope.Keys) {
 	Assert-ScopeAudience $scopeName $audiencesByScope[$scopeName]

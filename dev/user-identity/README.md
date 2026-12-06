@@ -10,6 +10,8 @@ On a fresh `identity-data` volume, Keycloak's `--import-realm` command loads `ct
 
 ## Updating an existing installation
 
+To make the existing optional User and DailyMealPlan scopes available to the unified Razor client without running an identity-repair script, use the Admin Console: select **Clients → ctrleat-razor-client → Client scopes → Add client scope**, select `users.read`, `users.write`, `daily-meal-plans.read`, and `daily-meal-plans.write`, choose **Optional**, and add them. Check that the User scopes include the `ctrleat-users` access-token audience mapper and the DailyMealPlan scopes include the `ctrleat-mealplans` access-token audience mapper. The checked-in realm file contains these mappings; adding a scope assignment alone does not update an existing scope definition. Do not import or replace the realm to make this change.
+
 `--import-realm` does not update a realm that already exists. Reconcile this fix additively in the existing `ctrl-eat` realm; do not import `reference-realm.json`, replace the realm, or recreate the database.
 
 1. Sign in to the local Admin Console at `http://localhost:8082/admin/`, select `ctrl-eat`, and use **Realm settings → Action → Partial export** to save an export outside the repository. Treat the export as sensitive and do not commit it.
@@ -53,7 +55,7 @@ PowerShell/Windows Terminal may display a secure-paste warning when multi-line t
 | `ctrleat-grocery-lists-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
 | `ctrleat-daily-meal-plans-service` | `ingredients.read` for Ingredient.Api; `recipes.read` for Recipe.Api | `ctrleat-ingredients` for Ingredient.Api; `ctrleat-recipes` for Recipe.Api | Yes; client credentials only |
 | `ctrleat-recipes-service` | `ingredients.read` | `ctrleat-ingredients` | Yes; client credentials only |
-| `ctrleat-razor-client` | StorageLocation, GroceryList, Ingredient and Recipe read/write scopes | `ctrleat-storage-locations`, `ctrleat-grocery-lists`, `ctrleat-ingredients`, and `ctrleat-recipes` | Confidential authorization-code + PKCE |
+| `ctrleat-razor-client` | StorageLocation, GroceryList, Ingredient, Recipe, User, and DailyMealPlan read/write scopes | `ctrleat-storage-locations`, `ctrleat-grocery-lists`, `ctrleat-ingredients`, `ctrleat-recipes`, `ctrleat-users`, and `ctrleat-mealplans` | Confidential authorization-code + PKCE |
 
 Service-only clients have standard flow, implicit flow, and direct access grants disabled; no client receives an API write scope. StorageLocation, GroceryList, and Recipe use client credentials for read-only Ingredient API calls. DailyMealPlan uses the same flow for read-only Ingredient and Recipe lookups, requesting only its configured read scopes.
 
@@ -93,4 +95,4 @@ After Phase 2, the most recent strict solution build (`dotnet build CtrlEat.slnx
 
 For endpoint checks, start the API under test and send the relevant token as a bearer token. A token with the API's correct audience and read scope should authorize a read route; the read-only service token must receive `403` on a write route. Use tokens with the wrong audience or issuer to verify `401`, and verify each `/health` endpoint without a token. Test the User, DailyMealPlan, and CtrlEat Razor sign-in/sign-out flows in a browser. Do not paste access tokens into external JWT websites or include them in logs/screenshots.
 
-The Razor client now requests Ingredient and Recipe scopes as well as its existing StorageLocation and GroceryList scopes. Existing users may need to sign out and sign back in for the new access token to include them.
+The Razor client requests StorageLocation, GroceryList, Ingredient, Recipe, User, and DailyMealPlan scopes. Existing users may need to sign out and sign back in for the access token to include newly requested scopes.
