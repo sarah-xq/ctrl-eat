@@ -54,7 +54,7 @@ public sealed class UserProfileApiTests : IDisposable
 
     private string Token(string subject = "alice", string scope = "users.read users.write",
         string issuer = Issuer, string audience = Audience, bool expired = false, RSA? otherKey = null,
-        bool includeSubject = true)
+        bool includeSubject = true, string algorithm = SecurityAlgorithms.RsaSha256)
     {
         var now = DateTime.UtcNow;
         var key = new RsaSecurityKey(otherKey ?? signingKey) { KeyId = "test" };
@@ -63,7 +63,7 @@ public sealed class UserProfileApiTests : IDisposable
             : new[] { new Claim("scope", scope) };
         var jwt = new JwtSecurityToken(issuer, audience,
             claims, now.AddHours(-2),
-            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
+            expired ? now.AddHours(-1) : now.AddMinutes(10), new SigningCredentials(key, algorithm));
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 
@@ -99,7 +99,8 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
         using var forged = RSA.Create(2048);
         foreach (var token in new[] { "garbage", Token(expired: true), Token(issuer: "https://impostor.test"),
-            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false) })
+            Token(audience: "elsewhere"), Token(otherKey: forged), Token(includeSubject: false),
+            Token(algorithm: SecurityAlgorithms.RsaSha512), Token(algorithm: SecurityAlgorithms.RsaSsaPssSha256) })
         {
             UseToken(client, token);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);

@@ -45,6 +45,9 @@ public partial class Program
                 {
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
+                    // Pin the accepted signing algorithm instead of accepting
+                    // any algorithm the identity provider publishes a key for.
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateIssuer = true,
                     ValidIssuer = authority.TrimEnd('/'),
                     ValidateAudience = true,

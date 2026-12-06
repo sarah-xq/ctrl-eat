@@ -10,7 +10,8 @@ The JWT bearer handler validates:
 
 - the configured issuer (`Authentication:Authority`);
 - the configured audience (`Authentication:Audience`);
-- the provider's signing key and the required signed-token policy; and
+- the provider's signing key, the required signed-token policy, and a pinned
+  `RS256` signing algorithm (tokens signed with another algorithm are rejected); and
 - token lifetime with zero clock skew.
 
 Tokens must contain both `iss` and `sub`. A missing, malformed, expired, wrong
