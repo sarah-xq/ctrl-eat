@@ -3,7 +3,6 @@ using CtrlEat.RazorClient.Models;
 using CtrlEat.RazorClient.Pages.MealPlans;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.Routing;
 
 namespace CtrlEat.RazorClient.Tests;
 
@@ -122,18 +121,42 @@ public sealed class DailyMealPlanPageTests
     }
 
     [Fact]
-    public async Task UnauthorizedListChallengesThroughMainAuthentication()
+    public async Task UnauthorizedListShowsSessionErrorWithoutRechallenging()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
         var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
-        model.PageContext = new PageContext(new ActionContext(
-            new Microsoft.AspNetCore.Http.DefaultHttpContext(),
-            new RouteData(),
-            new PageActionDescriptor()));
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
-        Assert.IsType<ChallengeResult>(result);
+        Assert.IsType<PageResult>(result);
+        Assert.Contains("Sign in again", model.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task UnauthorizedDeleteDoesNotRetryListOrChallenge()
+    {
+        var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
+        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
+
+        var result = await model.OnPostDeleteAsync(9, CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Contains("Sign in again", model.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task UnauthorizedEditDisplaysSessionErrorWithoutChallenge()
+    {
+        var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
+        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler)) { Id = 9 };
+
+        var result = await model.OnGetAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Contains("Sign in again", model.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]

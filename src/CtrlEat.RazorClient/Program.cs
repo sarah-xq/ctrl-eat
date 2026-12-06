@@ -10,12 +10,9 @@ var localTransport = builder.Environment.IsDevelopment() || builder.Environment.
 
 builder.Services.AddRazorPages(options =>
 {
-    options.Conventions.AuthorizeFolder("/StorageLocations");
-    options.Conventions.AuthorizeFolder("/GroceryLists");
-    options.Conventions.AuthorizeFolder("/Ingredients");
-    options.Conventions.AuthorizeFolder("/Recipes");
-    options.Conventions.AuthorizeFolder("/MealPlans");
-    options.Conventions.AuthorizeFolder("/Users");
+    options.Conventions.AuthorizeFolder("/");
+    options.Conventions.AllowAnonymousToPage("/AccessDenied");
+    options.Conventions.AllowAnonymousToPage("/Error");
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("IngredientApi", client =>
@@ -157,13 +154,18 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/login", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/StorageLocations" }))
+app.MapGet("/login", () =>
+{
+    var properties = new AuthenticationProperties { RedirectUri = "/StorageLocations" };
+    properties.Parameters["prompt"] = "login";
+    return Results.Challenge(properties);
+})
     .AllowAnonymous();
 app.MapGet("/logout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    await context.SignOutAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties { RedirectUri = "/" });
-});
+    await context.SignOutAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties { RedirectUri = "/login" });
+}).AllowAnonymous();
 app.MapRazorPages();
 app.MapDefaultEndpoints();
 app.Run();

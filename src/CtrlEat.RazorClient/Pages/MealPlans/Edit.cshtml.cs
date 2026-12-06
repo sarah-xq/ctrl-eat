@@ -1,7 +1,6 @@
 using System.Net;
 using CtrlEat.RazorClient.Models;
 using CtrlEat.RazorClient.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -35,7 +34,8 @@ public sealed class EditModel(DailyMealPlanApiClient apiClient) : PageModel
         {
             if (exception.StatusCode == (int)HttpStatusCode.Unauthorized)
             {
-                return ChallengeForCurrentPage();
+                Error = exception.Message;
+                return Page();
             }
 
             Error = exception.StatusCode == (int)HttpStatusCode.Forbidden
@@ -72,7 +72,9 @@ public sealed class EditModel(DailyMealPlanApiClient apiClient) : PageModel
         {
             if (exception.StatusCode == (int)HttpStatusCode.Unauthorized)
             {
-                return ChallengeForCurrentPage();
+                Error = exception.Message;
+                ModelState.AddModelError(string.Empty, Error);
+                return Page();
             }
 
             Error = exception.StatusCode == (int)HttpStatusCode.Forbidden
@@ -101,8 +103,6 @@ public sealed class EditModel(DailyMealPlanApiClient apiClient) : PageModel
         }
     }
 
-    private ChallengeResult ChallengeForCurrentPage() =>
-        Challenge(new AuthenticationProperties { RedirectUri = Request.Path + Request.QueryString });
 }
 
 public sealed class EditorInput

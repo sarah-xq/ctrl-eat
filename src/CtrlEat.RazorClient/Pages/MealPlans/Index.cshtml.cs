@@ -1,7 +1,6 @@
 using System.Net;
 using CtrlEat.RazorClient.Models;
 using CtrlEat.RazorClient.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -40,7 +39,8 @@ public sealed class IndexModel(DailyMealPlanApiClient apiClient) : PageModel
         {
             if (exception.StatusCode == (int)HttpStatusCode.Unauthorized)
             {
-                return ChallengeForCurrentPage();
+                Error = exception.Message;
+                return Page();
             }
 
             Error = exception.StatusCode == (int)HttpStatusCode.Forbidden
@@ -67,7 +67,8 @@ public sealed class IndexModel(DailyMealPlanApiClient apiClient) : PageModel
     {
         if (exception.StatusCode == (int)HttpStatusCode.Unauthorized)
         {
-            return ChallengeForCurrentPage();
+            Error = exception.Message;
+            return Page();
         }
 
         Error = exception.StatusCode == (int)HttpStatusCode.Forbidden
@@ -76,6 +77,4 @@ public sealed class IndexModel(DailyMealPlanApiClient apiClient) : PageModel
         return Page();
     }
 
-    private ChallengeResult ChallengeForCurrentPage() =>
-        Challenge(new AuthenticationProperties { RedirectUri = Request.Path + Request.QueryString });
 }
