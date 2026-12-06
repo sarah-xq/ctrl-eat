@@ -12,13 +12,14 @@ The automated API-level workflow creates two separate `HttpClient` instances:
 2. Device A uploads an allowed JPEG to `/api/users/me/profile-picture`.
 3. Device B receives a separately issued test token for the same subject.
 4. Device B retrieves `/api/users/me/profile-picture` and sees the shared image.
-5. A different subject receives `404` for private read and cannot replace the
-   original account image.
-6. Both the original and the other account retain independent profile state.
+5. A different subject receives `404` for private read, then uploads a
+   distinct image of its own.
+6. Both accounts read back their own bytes and content type after both writes,
+   so an implementation that shared or overwrote an image would fail.
 
-The test asserts `200` upload/read, persisted image bytes, independent
-`HttpClient` instances, and cross-user isolation. It does not copy Device A's
-token or session into Device B.
+The test asserts `200` upload/read, persisted per-account image bytes,
+independent `HttpClient` instances, and cross-user isolation. It does not copy
+Device A's token or session into Device B.
 
 ## Manual browser verification
 
