@@ -1,0 +1,10 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- Commit packages.lock.json for every project so a restore resolves the
+         reviewed dependency graph rather than whatever the feed serves. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
+</Project>
