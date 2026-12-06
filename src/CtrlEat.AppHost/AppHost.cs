@@ -57,6 +57,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
     .WithEnvironment("KC_HTTP_MANAGEMENT_PORT", "9000")
     .WithBindMount(Path.Combine(AppContext.BaseDirectory, "ctrl-eat-realm.json"), "/opt/keycloak/data/import/ctrl-eat-realm.json", isReadOnly: true)
     .WithHttpEndpoint(port: 8083, targetPort: 8080, name: "http")
+    .WithExternalHttpEndpoints()
     .WithHttpEndpoint(port: 9000, targetPort: 9000, name: "management")
     .WithEndpoint("management", endpoint => endpoint.IsExternal = false)
     .WithHttpHealthCheck("/health/ready", endpointName: "management")
@@ -181,6 +182,7 @@ builder.AddDotnetProject("razor-client", "../CtrlEat.RazorClient/CtrlEat.RazorCl
     .WithEnvironment("UserApi__BaseUrl", "https+http://user")
     .WithEnvironment("Authentication__Authority", authority)
     .WithEnvironment("Authentication__ClientSecret", razorSecret)
+    .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health");
 
 builder.Build().Run();
