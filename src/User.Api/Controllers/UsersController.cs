@@ -13,6 +13,10 @@ public sealed class UsersController(
     UserProfileService service,
     UserProfilePictureService profilePictures) : ControllerBase
 {
+    // The request cap must cover the multipart envelope so a file at the
+    // documented 5 MiB encoded limit is not rejected by framing overhead.
+    private const long MultipartOverheadAllowance = 64 * 1024;
+
     [HttpGet("me")]
     [Authorize(Policy = SecurityPolicies.UsersRead)]
     public async Task<ActionResult<CalorieGoalResponse>> GetMe(CancellationToken ct)
@@ -45,8 +49,9 @@ public sealed class UsersController(
     [HttpPut("me/profile-picture")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(5 * 1024 * 1024)]
-    [RequestFormLimits(MultipartBodyLengthLimit = 5 * 1024 * 1024)]
+    [RequestSizeLimit(ProfilePictureRules.MaximumSizeBytes + MultipartOverheadAllowance)]
+    [RequestFormLimits(
+        MultipartBodyLengthLimit = ProfilePictureRules.MaximumSizeBytes + MultipartOverheadAllowance)]
     public async Task<ActionResult<ProfilePictureResponse>> ReplaceProfilePicture(
         IFormFile? file,
         CancellationToken ct)
@@ -56,6 +61,8 @@ public sealed class UsersController(
             return BadRequest(new { error = "A profile-picture file is required." });
         }
 
+        // The multipart cap allows envelope overhead; the encoded file itself
+        // must still honour the documented 5 MiB limit.
         if (file.Length > ProfilePictureRules.MaximumSizeBytes)
         {
             return BadRequest(new { error = "The profile picture exceeds the 5 MiB limit." });
