@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
@@ -20,9 +21,13 @@ public sealed class AuthenticationTests : IDisposable
     private const string Authority = "https://identity.test/realms/ctrl-eat";
     private const string AuthorizationEndpointPath = "/realms/ctrl-eat/protocol/openid-connect/auth";
     private const string CallbackUri = "https://localhost:60627/signin-oidc";
+    private const string AzurePublicOrigin = "https://app.example.test";
     private const string EndSessionEndpointPath = "/realms/ctrl-eat/protocol/openid-connect/logout";
     private const string SignOutCallbackUri = "https://localhost:60627/signout-callback-oidc";
-    private readonly WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
+    private readonly WebApplicationFactory<Program> factory = CreateFactory();
+
+    private static WebApplicationFactory<Program> CreateFactory(
+        string? azurePublicOrigin = null) => new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -35,6 +40,11 @@ public sealed class AuthenticationTests : IDisposable
             builder.UseSetting("GroceryListApi:BaseUrl", "https://grocery-list.test/");
             builder.UseSetting("DailyMealPlanApi:BaseUrl", "https://meal-plans.test/");
             builder.UseSetting("UserApi:BaseUrl", "https://user.test/");
+            if (azurePublicOrigin is not null)
+            {
+                builder.UseSetting("AzureIngress:Enabled", "true");
+                builder.UseSetting("AzureIngress:PublicOrigin", azurePublicOrigin);
+            }
             builder.ConfigureTestServices(services =>
                 services.PostConfigure<OpenIdConnectOptions>(
                     OpenIdConnectDefaults.AuthenticationScheme,
@@ -135,6 +145,82 @@ public sealed class AuthenticationTests : IDisposable
             .Get(OpenIdConnectDefaults.AuthenticationScheme);
         var authenticationProperties = oidcOptions.StateDataFormat!.Unprotect(loginQuery["state"].ToString());
         Assert.Equal("/StorageLocations", authenticationProperties?.RedirectUri);
+    }
+
+    [Theory]
+    [InlineData("http://app.example.test")]
+    [InlineData("https://app.example.test/path")]
+    [InlineData("https://app.example.test:8443")]
+    [InlineData("https://user@app.example.test")]
+    [InlineData("https://*.example.test")]
+    [InlineData("https://localhost")]
+    public void AzureIngressRejectsInvalidPublicOrigins(string origin)
+    {
+        using var invalidFactory = CreateFactory(origin);
+
+        Assert.Throws<InvalidOperationException>(() => _ = invalidFactory.Services);
+    }
+
+    [Fact]
+    public async Task AzureIngressRejectsUnexpectedHosts()
+    {
+        using var azureFactory = CreateFactory(AzurePublicOrigin);
+        using var client = azureFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost:60627"),
+            AllowAutoRedirect = false
+        });
+        client.DefaultRequestHeaders.Host = "attacker.example.test";
+
+        using var response = await client.GetAsync("/login");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AzureIngressUsesCanonicalHttpsCallbacksAndIgnoresForwardedHeaderSpoofing()
+    {
+        using var azureFactory = CreateFactory(AzurePublicOrigin);
+        using var client = azureFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost:60627"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        client.DefaultRequestHeaders.Host = "app.example.test";
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "http");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Host", "attacker.example.test");
+
+        using var login = await client.GetAsync("/login");
+
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        var loginLocation = Assert.IsType<Uri>(login.Headers.Location);
+        Assert.Equal(AzurePublicOrigin + "/signin-oidc", Query(loginLocation)["redirect_uri"].ToString());
+
+        using var authenticatedClient = azureFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("http://localhost:60627"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        authenticatedClient.DefaultRequestHeaders.Host = "app.example.test";
+        AddAuthenticationCookie(authenticatedClient);
+        using var logout = await authenticatedClient.GetAsync("/logout");
+
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        var logoutLocation = Assert.IsType<Uri>(logout.Headers.Location);
+        Assert.Equal(AzurePublicOrigin + "/signout-callback-oidc",
+            Query(logoutLocation)["post_logout_redirect_uri"].ToString());
+        var cookieOptions = azureFactory.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+        var oidcOptions = azureFactory.Services
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(OpenIdConnectDefaults.AuthenticationScheme);
+        Assert.Equal(CookieSecurePolicy.Always, cookieOptions.Cookie.SecurePolicy);
+        Assert.Equal(CookieSecurePolicy.Always, oidcOptions.CorrelationCookie.SecurePolicy);
+        Assert.Equal(CookieSecurePolicy.Always, oidcOptions.NonceCookie.SecurePolicy);
+        Assert.True(oidcOptions.RequireHttpsMetadata);
     }
 
     public void Dispose() => factory.Dispose();

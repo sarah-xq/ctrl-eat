@@ -15,7 +15,8 @@ var settings = new IdentityProvisioningSettings(
         ["ctrleat-storage-locations-service"] = Required("IdentityProvisioning__StorageLocationClientSecret"),
         ["ctrleat-grocery-lists-service"] = Required("IdentityProvisioning__GroceryListClientSecret"),
         ["ctrleat-daily-meal-plans-service"] = Required("IdentityProvisioning__DailyMealPlanClientSecret")
-    });
+    },
+    OptionalHttpsOrigin("IdentityProvisioning__RazorPublicBaseUrl"));
 
 try
 {
@@ -44,11 +45,34 @@ static string Required(string name) =>
     Environment.GetEnvironmentVariable(name)
     ?? throw new InvalidOperationException($"Required configuration '{name}' is missing.");
 
+static string? OptionalHttpsOrigin(string name)
+{
+    var value = Environment.GetEnvironmentVariable(name);
+    if (string.IsNullOrWhiteSpace(value))
+    {
+        return null;
+    }
+
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        || uri.Scheme != Uri.UriSchemeHttps
+        || uri.AbsolutePath != "/"
+        || uri.Host.Contains('*')
+        || !string.IsNullOrEmpty(uri.Query)
+        || !string.IsNullOrEmpty(uri.Fragment)
+        || uri.IsLoopback)
+    {
+        throw new InvalidOperationException($"Optional configuration '{name}' must be an HTTPS origin without a path.");
+    }
+
+    return uri.GetLeftPart(UriPartial.Authority);
+}
+
 sealed record IdentityProvisioningSettings(
     string BaseUrl,
     string AdminUsername,
     string AdminPassword,
-    IReadOnlyDictionary<string, string> ClientSecrets);
+    IReadOnlyDictionary<string, string> ClientSecrets,
+    string? RazorPublicBaseUrl);
 
 sealed class KeycloakProvisioner(HttpClient client, IdentityProvisioningSettings settings)
 {
@@ -117,6 +141,11 @@ sealed class KeycloakProvisioner(HttpClient client, IdentityProvisioningSettings
             clients.Add(clientId, await GetClientAsync(clientId));
         }
 
+        if (settings.RazorPublicBaseUrl is not null)
+        {
+            clients["ctrleat-razor-client"] = await SynchronizeRazorRedirectsAsync(clients["ctrleat-razor-client"]);
+        }
+
         foreach (var (clientId, secret) in settings.ClientSecrets)
         {
             var clientUuid = GetString(clients[clientId], "id");
@@ -132,6 +161,39 @@ sealed class KeycloakProvisioner(HttpClient client, IdentityProvisioningSettings
         await VerifyClientsAsync(clients);
         await VerifyScopesAsync();
         await VerifyServiceTokensAsync();
+    }
+
+    private async Task<JsonObject> SynchronizeRazorRedirectsAsync(JsonObject clientRepresentation)
+    {
+        var clientUuid = GetString(clientRepresentation, "id");
+        var clientPath = $"{AdminRealm}/clients/{clientUuid}";
+        var representation = await GetJsonAsync(clientPath);
+        var razorOrigin = settings.RazorPublicBaseUrl!;
+        var signInCallback = $"{razorOrigin}/signin-oidc";
+        var signOutCallback = $"{razorOrigin}/signout-callback-oidc";
+
+        representation["redirectUris"] = new JsonArray(JsonValue.Create(signInCallback));
+        representation["webOrigins"] = new JsonArray(JsonValue.Create(razorOrigin));
+        var attributes = representation["attributes"] as JsonObject;
+        if (attributes is null)
+        {
+            attributes = new JsonObject();
+            representation["attributes"] = attributes;
+        }
+
+        attributes["post.logout.redirect.uris"] = signOutCallback;
+        await SendJsonAsync(HttpMethod.Put, clientPath, representation);
+
+        var storedRepresentation = await GetJsonAsync(clientPath);
+        Require(GetStrings(storedRepresentation, "redirectUris").SequenceEqual([signInCallback]),
+            "Keycloak did not persist the exact configured HTTPS sign-in callback.");
+        Require(GetStrings(storedRepresentation, "webOrigins").SequenceEqual([razorOrigin]),
+            "Keycloak did not persist the exact configured HTTPS web origin.");
+        Require((storedRepresentation["attributes"] as JsonObject)?["post.logout.redirect.uris"]?.GetValue<string>()
+                == signOutCallback,
+            "Keycloak did not persist the exact configured HTTPS post-logout callback.");
+
+        return storedRepresentation;
     }
 
     private async Task VerifyOpenIdConfigurationAsync()
@@ -187,6 +249,19 @@ sealed class KeycloakProvisioner(HttpClient client, IdentityProvisioningSettings
         foreach (var (clientId, clientRepresentation) in clients)
         {
             Require(GetBoolean(clientRepresentation, "enabled"), $"Client '{clientId}' is disabled.");
+            if (clientId == "ctrleat-razor-client" && settings.RazorPublicBaseUrl is not null)
+            {
+                Require(GetStrings(clientRepresentation, "redirectUris")
+                        .SequenceEqual([$"{settings.RazorPublicBaseUrl}/signin-oidc"]),
+                    "The Razor client must have only the exact configured HTTPS sign-in callback.");
+                Require(GetStrings(clientRepresentation, "webOrigins")
+                        .SequenceEqual([settings.RazorPublicBaseUrl]),
+                    "The Razor client must have only the exact configured HTTPS web origin.");
+                Require((clientRepresentation["attributes"] as JsonObject)?["post.logout.redirect.uris"]?.GetValue<string>()
+                        == $"{settings.RazorPublicBaseUrl}/signout-callback-oidc",
+                    "The Razor client must have only the exact configured HTTPS post-logout callback.");
+            }
+
             var isConfidential = settings.ClientSecrets.ContainsKey(clientId);
             Require(GetBoolean(clientRepresentation, "publicClient") != isConfidential,
                 $"Client '{clientId}' has an unexpected public/confidential setting.");
@@ -362,6 +437,11 @@ sealed class KeycloakProvisioner(HttpClient client, IdentityProvisioningSettings
 
     private static string GetString(JsonObject value, string name) =>
         value[name]?.GetValue<string>() ?? throw new InvalidOperationException($"Keycloak response is missing '{name}'.");
+
+    private static string[] GetStrings(JsonObject value, string name) =>
+        value[name] is JsonArray array
+            ? array.Select(node => node?.GetValue<string>() ?? string.Empty).ToArray()
+            : [];
 
     private static bool GetBoolean(JsonObject value, string name) =>
         value[name]?.GetValue<bool>() ?? false;
