@@ -57,5 +57,7 @@ dotnet test CtrlEat.slnx
 npm run build
 ```
 
-This environment currently has only .NET 11, so testhost execution for .NET 10
-cannot run until the .NET 10 runtime is installed.
+Recorded result with .NET SDK 10.0.404: build and tests pass. `CtrlEat.Tests`
+(11), `User.UnitTests` (15) and `User.IntegrationTests` (17) execute, 43 tests
+pass and none fail. The earlier note that test-host execution was blocked no
+longer applies.
