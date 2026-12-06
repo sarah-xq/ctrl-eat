@@ -102,7 +102,7 @@ function Invoke-KeycloakAdminApi([string]$Method, [string]$Path, [object]$Body) 
 
 	try {
 		$response = Invoke-RestMethod @parameters
-	
+
 		foreach ($item in $response) {
 		    Write-Output $item
 		}
