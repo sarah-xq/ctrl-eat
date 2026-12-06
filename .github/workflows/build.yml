@@ -1,0 +1,47 @@
+name: Build and test
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "codex/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore CtrlEat.slnx
+      - name: Build
+        run: dotnet build CtrlEat.slnx --no-restore -warnaserror -m:1
+      - name: Test
+        run: dotnet test CtrlEat.slnx --no-build -m:1
+      - name: Check patch whitespace
+        if: github.event_name == 'pull_request'
+        run: git diff --check HEAD^1 HEAD
+
+  user-client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/User.Client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/User.Client/package-lock.json
+      - run: npm ci
+      - run: npm run build
