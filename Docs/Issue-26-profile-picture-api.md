@@ -12,9 +12,12 @@ claims. It does not accept a route ID or client identity field.
 
 ## Upload boundary
 
-The API rejects missing/empty files and files over 5 MiB before storage. Domain
-validation also checks content type and image signatures. Invalid uploads do not
-change the profile reference or replace the saved object.
+The API rejects missing/empty files and files over 5 MiB before storage. The
+multipart request cap allows form-framing overhead on top of the 5 MiB file
+limit, so a file at the documented limit is accepted while one byte over is
+rejected with `400`. Domain validation then parses content type and image
+structure. Invalid uploads do not change the profile reference or replace the
+saved object.
 
 ## Storage boundary
 

@@ -67,6 +67,17 @@ public sealed class UserProfileApiTests : IDisposable
         return new JwtSecurityTokenHandler().WriteToken(jwt);
     }
 
+    private static MultipartFormDataContent PictureUpload(
+        byte[] content,
+        string contentType = "image/jpeg")
+    {
+        var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        upload.Add(file, "file", "profile.jpg");
+        return upload;
+    }
+
     private static void UseToken(HttpClient client, string token) =>
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -215,6 +226,34 @@ public sealed class UserProfileApiTests : IDisposable
         oversized.Add(image, "file", "profile.png");
         Assert.True((await client.PutAsync("/api/users/me/profile-picture", oversized)).StatusCode
             is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
+    public async Task FiveMebibyteUploadIsAcceptedAndOneByteOverIsRejected()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        var atLimit = TestImages.JpegOfSize((int)ProfilePictureRules.MaximumSizeBytes);
+        using (var upload = PictureUpload(atLimit))
+        {
+            using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var saved = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal((long)atLimit.Length, saved.GetProperty("sizeBytes").GetInt64());
+        }
+
+        var overLimit = TestImages.JpegOfSize((int)ProfilePictureRules.MaximumSizeBytes + 1);
+        using (var upload = PictureUpload(overLimit))
+        {
+            using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal(atLimit, await image.Content.ReadAsByteArrayAsync());
     }
 
     [Fact]
