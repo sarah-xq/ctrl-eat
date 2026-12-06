@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -32,14 +33,28 @@ public sealed class UserProfileApiTests : IDisposable
         $"ctrleat-pictures-{Guid.NewGuid():N}");
 
     private WebApplicationFactory<Program> OpenApi(
-        IProfilePictureStorage? storageService = null) => new WebApplicationFactory<Program>()
+        IProfilePictureStorage? storageService = null,
+        string? environment = null,
+        ILoggerProvider? loggerProvider = null) => new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
+            if (environment is not null)
+            {
+                builder.UseEnvironment(environment);
+            }
+
             builder.UseSetting("ConnectionStrings:User", $"Data Source={database};Pooling=False");
             builder.UseSetting("Authentication:Authority", Issuer);
             builder.UseSetting("Authentication:Audience", Audience);
+            builder.UseSetting("Cors:ClientOrigin", "https://client.example.test");
+            builder.UseSetting("ProfilePictures:StoragePath", pictureDirectory);
             builder.ConfigureTestServices(services =>
             {
+                if (loggerProvider is not null)
+                {
+                    services.AddSingleton(loggerProvider);
+                }
+
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     var discovery = new OpenIdConnectConfiguration { Issuer = Issuer };
@@ -88,6 +103,40 @@ public sealed class UserProfileApiTests : IDisposable
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("calorieGoal", Assert.Single(json.EnumerateObject()).Name);
         return json.GetProperty("calorieGoal").Deserialize<int?>();
+    }
+
+    [Fact]
+    public async Task ResponsesCarrySecurityHeadersAndHstsOutsideDevelopment()
+    {
+        using var host = OpenApi(environment: "Production");
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://api.example.test")
+        });
+
+        using var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Contains(
+            "default-src 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains(
+            "max-age=",
+            Assert.Single(response.Headers.GetValues("Strict-Transport-Security")));
+    }
+
+    [Fact]
+    public async Task DevelopmentResponsesCarryHeadersWithoutHsts()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
     }
 
     [Fact]

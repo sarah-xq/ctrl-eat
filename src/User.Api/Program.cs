@@ -97,6 +97,13 @@ public partial class Program
             scope.ServiceProvider.GetRequiredService<UserDbContext>().Database.Migrate();
         }
 
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+            app.UseHttpsRedirection();
+        }
+
+        app.UseSecurityHeaders();
         app.UseCors("Client");
         app.UseAuthentication();
         app.UseAuthorization();
