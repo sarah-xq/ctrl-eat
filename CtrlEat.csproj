@@ -20,4 +20,8 @@
 		<Compile Remove="tests/**/*.cs" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <None Include="src\CtrlEat.IdentityProvisioner\CtrlEat.IdentityProvisioner.csproj" />
+	</ItemGroup>
+
 </Project>

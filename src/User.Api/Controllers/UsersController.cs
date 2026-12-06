@@ -90,6 +90,11 @@ public sealed class UsersController(
     [Authorize(Policy = SecurityPolicies.UsersRead)]
     public async Task<IActionResult> GetProfilePicture(CancellationToken ct)
     {
+        Response.Headers.CacheControl = "private, no-store, no-cache, max-age=0";
+        Response.Headers.Pragma = "no-cache";
+        Response.Headers.Expires = "0";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+
         var identity = GetIdentity();
         var reference = await profilePictures.ReadAsync(
             identity.Issuer,

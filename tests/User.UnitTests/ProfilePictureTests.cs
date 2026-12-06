@@ -1,3 +1,4 @@
+using SkiaSharp;
 using User.Domain.Entities;
 
 namespace User.UnitTests;
@@ -42,25 +43,71 @@ public class ProfilePictureTests
     }
 
     [Fact]
-    public void ValidSignaturesProduceDocumentedFormats()
+    public void ValidDecodedImagesProduceDocumentedFormats()
     {
         Assert.Equal(
             ProfilePictureFormat.Jpeg,
             ProfilePictureRules.Validate(new ProfilePictureUpload(
                 "image/jpeg",
-                [0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9])));
+                CreateImage("image/jpeg"))));
 
         Assert.Equal(
             ProfilePictureFormat.Png,
             ProfilePictureRules.Validate(new ProfilePictureUpload(
                 "image/png",
-                [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 73, 69, 78, 68])));
+                CreateImage("image/png"))));
 
         Assert.Equal(
             ProfilePictureFormat.WebP,
             ProfilePictureRules.Validate(new ProfilePictureUpload(
                 "image/webp",
-                [(byte)'R', (byte)'I', (byte)'F', (byte)'F',
-                 4, 0, 0, 0, (byte)'W', (byte)'E', (byte)'B', (byte)'P'])));
+                CreateImage("image/webp"))));
+    }
+
+    [Fact]
+    public void CorruptOrOversizedDimensionsAreRejected()
+    {
+        Assert.Throws<ArgumentException>(() => ProfilePictureRules.Validate(
+            new ProfilePictureUpload("image/jpeg", [0xFF, 0xD8, 0xFF, 0xD9])));
+
+        Assert.Throws<ArgumentException>(() => ProfilePictureRules.Validate(
+            new ProfilePictureUpload("image/png", CreateImage("image/png", ProfilePictureRules.MaximumDimension + 1, 1))));
+
+        var animatedGif = CreateAnimatedGif();
+        using var encoded = SKData.CreateCopy(animatedGif);
+        using var codec = SKCodec.Create(encoded);
+        Assert.NotNull(codec);
+        Assert.Equal(2, codec.FrameCount);
+        Assert.Throws<ArgumentException>(() => ProfilePictureRules.Validate(
+            new ProfilePictureUpload("image/jpeg", animatedGif)));
+
+    }
+
+    private static byte[] CreateImage(string contentType, int width = 8, int height = 8)
+    {
+        var format = contentType switch
+        {
+            "image/jpeg" => SKEncodedImageFormat.Jpeg,
+            "image/png" => SKEncodedImageFormat.Png,
+            "image/webp" => SKEncodedImageFormat.Webp,
+            _ => throw new ArgumentOutOfRangeException(nameof(contentType))
+        };
+        using var bitmap = new SKBitmap(width, height);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(format, 100);
+        return data.ToArray();
+    }
+
+    private static byte[] CreateAnimatedGif()
+    {
+        var singleFrame = Convert.FromBase64String("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=");
+        var firstFrameLength = singleFrame.Length - 1;
+        var frameStart = 13;
+        var frameLength = firstFrameLength - frameStart;
+        var animated = new byte[firstFrameLength + frameLength + 1];
+        singleFrame.AsSpan(0, firstFrameLength).CopyTo(animated);
+        singleFrame.AsSpan(frameStart, frameLength).CopyTo(animated.AsSpan(firstFrameLength));
+        animated[^1] = 0x3B;
+        return animated;
     }
 }

@@ -1,5 +1,7 @@
 # Local Keycloak authentication
 
+The Aspire-managed Keycloak instance runs on port `8083`; its database, first-run realm import, client-secret synchronization, and local verification steps are documented in [Milestone 5 Phase 2B](../../Docs/Milestone-5-Phase-2B-Identity-Storage.md). The Compose instance below remains unchanged on port `8082` for standalone runs and legacy verification.
+
 The development realm issuer is `http://localhost:8082/realms/ctrl-eat`. Start Keycloak from the repository root with:
 
 ```powershell
@@ -86,7 +88,7 @@ Run `./dev/user-identity/verify-realm.ps1` to check the checked-in realm structu
 After applying the realm and generating the four service secrets, run:
 
 ```powershell
-./dev/user-identity/verify-service-token-claims.ps1
+.\dev\user-identity\verify-service-token-claims.ps1 -KeycloakBaseUrl http://localhost:8082
 ```
 
 It requests client-credentials tokens and checks their actual issuer, subject, expiry, API `aud`, and `scope` claims. It also asks each client for its allowed scopes plus write/unrelated scopes and verifies Keycloak rejects the request or omits every unauthorized scope/audience. The script prints only client IDs and the verified claim values; it never prints a secret or access token. It decodes tokens locally for claim inspection; API requests are still required to prove signature validation and authorization.

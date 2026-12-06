@@ -1,3 +1,5 @@
+using SkiaSharp;
+
 namespace User.Domain.Entities;
 
 public enum ProfilePictureFormat
@@ -35,6 +37,8 @@ public interface IProfilePictureStorage
 public static class ProfilePictureRules
 {
     public const long MaximumSizeBytes = 5 * 1024 * 1024;
+    public const int MaximumDimension = 4096;
+    public const long MaximumPixelCount = 16_777_216;
 
     public static ProfilePictureFormat Validate(ProfilePictureUpload upload)
     {
@@ -49,11 +53,44 @@ public static class ProfilePictureRules
         }
 
         var format = UploadFormat(upload.ContentType);
-        if (!HasMatchingImageSignature(upload.Content, format))
+        using var encoded = SKData.CreateCopy(upload.Content);
+        using var codec = SKCodec.Create(encoded);
+        if (codec is null)
+        {
+            throw new ArgumentException("The content is not a supported image.", nameof(upload));
+        }
+
+        if (codec.FrameCount > 1)
         {
             throw new ArgumentException(
-                "The content is not a complete, supported profile image.",
+                "Animated profile pictures are not supported.",
                 nameof(upload));
+        }
+
+        var decodedFormat = codec.EncodedFormat switch
+        {
+            SKEncodedImageFormat.Jpeg => ProfilePictureFormat.Jpeg,
+            SKEncodedImageFormat.Png => ProfilePictureFormat.Png,
+            SKEncodedImageFormat.Webp => ProfilePictureFormat.WebP,
+            _ => (ProfilePictureFormat?)null
+        };
+        if (decodedFormat != format)
+        {
+            throw new ArgumentException("The image content does not match its declared format.", nameof(upload));
+        }
+
+        var info = codec.Info;
+        if (info.Width is <= 0 or > MaximumDimension
+            || info.Height is <= 0 or > MaximumDimension
+            || (long)info.Width * info.Height > MaximumPixelCount)
+        {
+            throw new ArgumentException("The image dimensions, frame count, or structure are not supported.", nameof(upload));
+        }
+
+        using var decoded = new SKBitmap(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        if (codec.GetPixels(decoded.Info, decoded.GetPixels()) != SKCodecResult.Success)
+        {
+            throw new ArgumentException("The image data could not be completely decoded.", nameof(upload));
         }
 
         return format;
@@ -102,25 +139,4 @@ public static class ProfilePictureRules
         };
     }
 
-    private static bool HasMatchingImageSignature(byte[] content, ProfilePictureFormat format)
-    {
-        return format switch
-        {
-            ProfilePictureFormat.Jpeg =>
-                content.Length >= 4
-                && content[0] == 0xFF
-                && content[1] == 0xD8
-                && content[^2] == 0xFF
-                && content[^1] == 0xD9,
-            ProfilePictureFormat.Png =>
-                content.Length >= 12
-                && content.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
-                && content.AsSpan().IndexOf("IEND"u8) >= 0,
-            ProfilePictureFormat.WebP =>
-                content.Length >= 12
-                && content.AsSpan(0, 4).SequenceEqual("RIFF"u8)
-                && content.AsSpan(8, 4).SequenceEqual("WEBP"u8),
-            _ => false
-        };
-    }
 }

@@ -1,5 +1,10 @@
+[CmdletBinding()]
+param(
+	[string]$KeycloakBaseUrl = 'http://localhost:8083'
+)
+
 $ErrorActionPreference = 'Stop'
-$issuer = 'http://localhost:8082/realms/ctrl-eat'
+$issuer = "$($KeycloakBaseUrl.TrimEnd('/'))/realms/ctrl-eat"
 $tokenEndpoint = "$issuer/protocol/openid-connect/token"
 $services = @(
 	@{ ClientId = 'ctrleat-storage-locations-service'; Scopes = @('ingredients.read'); Audiences = @('ctrleat-ingredients'); Forbidden = @('ingredients.write', 'users.read') },

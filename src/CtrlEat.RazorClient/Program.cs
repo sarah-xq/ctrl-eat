@@ -132,6 +132,7 @@ builder.Services.AddAuthentication(options =>
     options.ClientSecret = builder.Configuration["Authentication:ClientSecret"];
     options.ResponseType = "code";
     options.UsePkce = true;
+    options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Require;
     options.SaveTokens = true;
     options.GetClaimsFromUserInfoEndpoint = false;
     options.RequireHttpsMetadata = builder.Configuration.GetValue("Authentication:RequireHttpsMetadata", true);

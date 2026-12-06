@@ -3,6 +3,7 @@
     <Project Path="src/CtrlEat.AppHost/CtrlEat.AppHost.csproj" />
     <Project Path="src/CtrlEat.Contracts/CtrlEat.Contracts.csproj" />
     <Project Path="src/CtrlEat.DatabaseProvisioner/CtrlEat.DatabaseProvisioner.csproj" />
+    <Project Path="src/CtrlEat.IdentityProvisioner/CtrlEat.IdentityProvisioner.csproj" />
     <Project Path="src/CtrlEat.RazorClient/CtrlEat.RazorClient.csproj" />
     <Project Path="src/GroceryList.PostgreSqlMigrations/GroceryList.PostgreSqlMigrations.csproj" />
     <Project Path="src/Ingredient.Api/Ingredient.Api.csproj" />

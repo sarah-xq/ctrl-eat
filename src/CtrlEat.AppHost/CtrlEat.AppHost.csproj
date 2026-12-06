@@ -14,4 +14,8 @@
 	<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+	<Content Include="..\..\dev\user-identity\ctrl-eat-realm.json" Link="ctrl-eat-realm.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

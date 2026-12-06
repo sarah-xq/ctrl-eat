@@ -34,17 +34,35 @@ public sealed class LocalProfilePictureStorage : IProfilePictureStorage
         };
         var accountHash = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(accountKey))).ToLowerInvariant();
-        var objectName = $"{accountHash}.{extension}";
+        var objectName = $"{accountHash}-{Guid.NewGuid():N}.{extension}";
         var filePath = Path.Combine(rootPath, objectName);
-        await using var stream = new FileStream(
-            filePath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            81920,
-            FileOptions.Asynchronous);
-        await stream.WriteAsync(upload.Content, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
+        try
+        {
+            await using var stream = new FileStream(
+                filePath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous);
+            await stream.WriteAsync(upload.Content, cancellationToken);
+            await stream.FlushAsync(cancellationToken);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(filePath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
+            throw;
+        }
 
         return new ProfilePictureReference(objectName, format, upload.Content.LongLength);
     }
@@ -95,13 +113,21 @@ public sealed class LocalProfilePictureStorage : IProfilePictureStorage
             return false;
         }
 
-        var hashLength = storageKey.LastIndexOf('.');
-        if (hashLength != 64)
+        var extensionIndex = storageKey.LastIndexOf('.');
+        if (extensionIndex < 0)
         {
             return false;
         }
 
-        return storageKey[..hashLength].All(char.IsAsciiHexDigitLower)
-            && storageKey[hashLength] == '.';
+        var name = storageKey[..extensionIndex];
+        if (name.Length == 64)
+        {
+            return name.All(char.IsAsciiHexDigitLower);
+        }
+
+        return name.Length == 97
+            && name[64] == '-'
+            && name[..64].All(char.IsAsciiHexDigitLower)
+            && name[65..].All(char.IsAsciiHexDigitLower);
     }
 }

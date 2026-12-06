@@ -15,6 +15,8 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Data.Sqlite;
+using SkiaSharp;
 using User.Data;
 using User.Domain.Entities;
 
@@ -142,7 +144,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var host = OpenApi();
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = CreateImage("image/jpeg");
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -157,11 +159,18 @@ public sealed class UserProfileApiTests : IDisposable
         using var image = await client.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.OK, image.StatusCode);
         Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+        Assert.True(image.Headers.CacheControl?.Private);
+        Assert.True(image.Headers.CacheControl?.NoStore);
+        Assert.True(image.Headers.CacheControl?.NoCache);
+        Assert.Equal(TimeSpan.Zero, image.Headers.CacheControl?.MaxAge);
+        Assert.Equal("nosniff", Assert.Single(image.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal(jpeg, await image.Content.ReadAsByteArrayAsync());
 
         UseToken(client, Token(subject: "bob"));
         using var otherImage = await client.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.NotFound, otherImage.StatusCode);
+        Assert.True(otherImage.Headers.CacheControl?.Private);
+        Assert.True(otherImage.Headers.CacheControl?.NoStore);
     }
 
     [Fact]
@@ -171,7 +180,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
 
-        var valid = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var valid = CreateImage("image/jpeg");
         using (var validUpload = new MultipartFormDataContent())
         {
             var file = new ByteArrayContent(valid);
@@ -223,7 +232,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var host = OpenApi(storage);
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = CreateImage("image/jpeg");
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -253,7 +262,7 @@ public sealed class UserProfileApiTests : IDisposable
         UseToken(deviceB, deviceBToken);
         UseToken(otherUser, Token(subject: "other-user"));
 
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = CreateImage("image/jpeg");
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -285,6 +294,66 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Equal(jpeg, await deviceAImageAgain.Content.ReadAsByteArrayAsync());
     }
 
+    [Fact]
+    public async Task FailedMetadataReplacementPreservesPreviousPicture()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "replace-failure"));
+        var previousImage = CreateImage("image/jpeg");
+
+        using (var upload = CreateUpload(previousImage, "image/jpeg"))
+        {
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        await using (var connection = new SqliteConnection($"Data Source={database};Pooling=False"))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER fail_picture_metadata BEFORE UPDATE OF ProfilePictureStorageKey ON Profiles BEGIN SELECT RAISE(FAIL, 'metadata update rejected'); END;";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        using (var replacement = CreateUpload(CreateImage("image/jpeg"), "image/jpeg"))
+        {
+            using var failedResponse = await client.PutAsync("/api/users/me/profile-picture", replacement);
+            Assert.Equal(HttpStatusCode.InternalServerError, failedResponse.StatusCode);
+        }
+
+        using var read = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(previousImage, await read.Content.ReadAsByteArrayAsync());
+        Assert.Single(Directory.GetFiles(pictureDirectory));
+    }
+
+    [Fact]
+    public async Task SuccessfulSameFormatReplacementRemovesPreviousObjectAfterCommit()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "replace-success"));
+        var previousImage = CreateImage("image/jpeg", SKColors.Red);
+        var replacementImage = CreateImage("image/jpeg", SKColors.Blue);
+
+        using (var upload = CreateUpload(previousImage, "image/jpeg"))
+        {
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        using (var replacement = CreateUpload(replacementImage, "image/jpeg"))
+        {
+            Assert.Equal(HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", replacement)).StatusCode);
+        }
+
+        using var read = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(replacementImage, await read.Content.ReadAsByteArrayAsync());
+        Assert.Single(Directory.GetFiles(pictureDirectory));
+    }
+
     public void Dispose()
     {
         signingKey.Dispose();
@@ -293,6 +362,31 @@ public sealed class UserProfileApiTests : IDisposable
         {
             Directory.Delete(pictureDirectory, recursive: true);
         }
+    }
+
+    private static MultipartFormDataContent CreateUpload(byte[] image, string contentType)
+    {
+        var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(image);
+        file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        upload.Add(file, "file", "profile.jpg");
+        return upload;
+    }
+
+    private static byte[] CreateImage(string contentType, SKColor? color = null)
+    {
+        var format = contentType switch
+        {
+            "image/jpeg" => SKEncodedImageFormat.Jpeg,
+            "image/png" => SKEncodedImageFormat.Png,
+            "image/webp" => SKEncodedImageFormat.Webp,
+            _ => throw new ArgumentOutOfRangeException(nameof(contentType))
+        };
+        using var surface = SKSurface.Create(new SKImageInfo(8, 8));
+        surface.Canvas.Clear(color ?? SKColors.White);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(format, 100);
+        return data.ToArray();
     }
 
     private sealed class FailingProfilePictureStorage : IProfilePictureStorage

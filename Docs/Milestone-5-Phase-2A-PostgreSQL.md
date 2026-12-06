@@ -12,10 +12,11 @@ The six APIs retain one DbContext and one service-owned database apiece. They co
 | `grocery-lists-db` | `grocery_lists` | `grocery_lists_app` | GroceryList | `ConnectionStrings:GroceryList` |
 | `daily-meal-plans-db` | `daily_meal_plans` | `daily_meal_plans_app` | DailyMealPlan | `ConnectionStrings:DailyMealPlan` |
 | `users-db` | `users` | `users_app` | User | `ConnectionStrings:User` |
+| `keycloak-db` | `keycloak` | `keycloak_app` | Keycloak identity | Keycloak `KC_DB_*` settings |
 
-Aspire uses one local PostgreSQL server resource named `postgres`, with the persistent named data volume `ctrleat-postgres-data`. It is not configured for public ingress. The six database resources create/retain their databases; the `database-provisioner` resource verifies or creates them, creates or updates the six non-administrator login roles, revokes `PUBLIC` and cross-service database privileges, and grants each role `CONNECT` only to its own database plus `USAGE, CREATE` on that database's `public` schema. Application roles have no superuser, database-creation, role-creation, replication, or RLS-bypass privileges.
+Aspire uses one local PostgreSQL server resource named `postgres`, with the persistent named data volume `ctrleat-postgres-data`. It is not configured for public ingress. The seven database resources create/retain their databases; the `database-provisioner` resource verifies or creates them, creates or updates the seven non-administrator login roles, revokes `PUBLIC` and cross-service database privileges, and grants each role `CONNECT` only to its own database plus `USAGE, CREATE` on that database's `public` schema. Application roles have no superuser, database-creation, role-creation, replication, or RLS-bypass privileges.
 
-The PostgreSQL administrator password is only passed to the provisioner. Business APIs receive a connection string with their own database name, role and password; they do not receive the administrator connection string. Provisioning is idempotent and runs on every AppHost start, including when the volume already exists. The APIs wait for their own database and for the provisioner to finish successfully before starting. Provisioning failures exit non-zero, so dependent APIs do not start.
+The PostgreSQL administrator password is only passed to the provisioner. Business APIs receive a connection string with their own database name, role and password; Keycloak receives only the `keycloak` database role; neither receives the administrator connection string. Provisioning is idempotent and runs on every AppHost start, including when the volume already exists. APIs wait for their own database and for the provisioner to finish successfully before starting. Provisioning failures exit non-zero, so dependent resources do not start.
 
 ## Provider selection and migrations
 
@@ -50,7 +51,7 @@ All APIs include a database connectivity check in their existing anonymous `/hea
 
 ## Aspire user secrets
 
-The AppHost uses User Secrets ID `dd7f1b9c-59c5-4e1d-9e60-e72b6f040bc0`. Keep the five existing Keycloak client-secret parameter names and their actual values unchanged. Add these seven database secrets under `Parameters` (the JSON below intentionally contains placeholders, not credentials):
+The AppHost uses User Secrets ID `dd7f1b9c-59c5-4e1d-9e60-e72b6f040bc0`. Keep the five existing Keycloak client-secret parameter names and their actual values unchanged. Configure these database passwords under `Parameters` (the JSON below intentionally contains placeholders, not credentials):
 
 ```json
 {
@@ -66,12 +67,14 @@ The AppHost uses User Secrets ID `dd7f1b9c-59c5-4e1d-9e60-e72b6f040bc0`. Keep th
 	"storage-locations-db-password": "<random 64-character hexadecimal secret>",
 	"grocery-lists-db-password": "<random 64-character hexadecimal secret>",
 	"daily-meal-plans-db-password": "<random 64-character hexadecimal secret>",
-	"users-db-password": "<random 64-character hexadecimal secret>"
+	"users-db-password": "<random 64-character hexadecimal secret>",
+	"keycloak-db-password": "<random 64-character hexadecimal secret>",
+	"keycloak-admin-password": "<separate random bootstrap administrator secret>"
   }
 }
 ```
 
-Use unique passwords for all seven parameters. Hexadecimal avoids connection-string delimiter characters. To add or rotate one without putting its value in shell history, generate it in PowerShell and pass the variable to `dotnet user-secrets`:
+Use unique passwords for the PostgreSQL administrator and each of the seven database roles. Hexadecimal avoids connection-string delimiter characters. To add or rotate one without putting its value in shell history, generate it in PowerShell and pass the variable to `dotnet user-secrets`:
 
 ```powershell
 $password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
@@ -79,20 +82,19 @@ dotnet user-secrets set --project src/CtrlEat.AppHost/CtrlEat.AppHost.csproj 'Pa
 Remove-Variable password
 ```
 
-Repeat with each database parameter name. Set `postgres-admin-password` the same way. Do not put secret values in committed settings, SQL scripts, command-line literals, or logs. The five existing Keycloak values remain managed as before and are not changed by this phase.
+Repeat with each database parameter name, including `keycloak-db-password`, and set `postgres-admin-password` similarly. Set `keycloak-admin-password` to a separate random secret; the Keycloak bootstrap account and provisioning job use it. Do not put secret values in committed settings, SQL scripts, command-line literals, or logs. Keep the existing five client secrets unchanged.
 
 ## Start Aspire locally
 
 1. Start Docker Desktop (or another Docker-compatible local engine).
-2. Confirm the AppHost user-secrets store has all five existing Keycloak values and the seven database passwords above.
+2. Confirm the AppHost user-secrets store has the five existing client secrets, seven database-role passwords, the PostgreSQL administrator password, and the Keycloak bootstrap administrator password.
 3. From the solution root run:
 
    ```powershell
    dotnet run --project src/CtrlEat.AppHost/CtrlEat.AppHost.csproj
    ```
 
-4. In the Aspire dashboard, wait for the six PostgreSQL databases, `database-provisioner`, all six APIs and the Razor client. The provisioner must finish successfully before any API starts. All API `/health` checks include database connectivity.
-5. The local Keycloak installation remains external and unchanged. Aspire does not provision or modify Keycloak.
+4. In the Aspire dashboard, wait for seven PostgreSQL databases, `database-provisioner`, Keycloak, identity provisioning, all six APIs and Razor. See [Phase 2B](Milestone-5-Phase-2B-Identity-Storage.md) for identity readiness and startup sequencing.
 
 The PostgreSQL endpoint is for local development only. Use the `postgres` resource endpoint/port shown by the Aspire dashboard for local `psql` and `pg_dump`; do not expose it through public ingress.
 
@@ -107,17 +109,18 @@ psql -h 127.0.0.1 -p <postgres-host-port> -U ingredients_app -d ingredients -W -
 Repeat with each role/database pair from the table. Each own-database connection should succeed. Check the role flags and the CONNECT ACL as the administrator (again, let `psql` prompt):
 
 ```powershell
-psql -h 127.0.0.1 -p <postgres-host-port> -U postgres -d postgres -W -c "SELECT r.rolname, r.rolsuper, r.rolcreatedb, r.rolcreaterole FROM pg_roles r WHERE r.rolname IN ('ingredients_app','recipes_app','storage_locations_app','grocery_lists_app','daily_meal_plans_app','users_app') ORDER BY r.rolname;"
+psql -h 127.0.0.1 -p <postgres-host-port> -U postgres -d postgres -W -c "SELECT r.rolname, r.rolsuper, r.rolcreatedb, r.rolcreaterole FROM pg_roles r WHERE r.rolname IN ('ingredients_app','recipes_app','storage_locations_app','grocery_lists_app','daily_meal_plans_app','users_app','keycloak_app') ORDER BY r.rolname;"
 ```
 
 ```sql
 WITH roles(role_name, own_database) AS (VALUES
   ('ingredients_app','ingredients'), ('recipes_app','recipes'),
   ('storage_locations_app','storage_locations'), ('grocery_lists_app','grocery_lists'),
-  ('daily_meal_plans_app','daily_meal_plans'), ('users_app','users')
+	('daily_meal_plans_app','daily_meal_plans'), ('users_app','users'),
+  ('keycloak_app','keycloak')
 ), databases(database_name) AS (VALUES
   ('ingredients'), ('recipes'), ('storage_locations'),
-  ('grocery_lists'), ('daily_meal_plans'), ('users')
+	('grocery_lists'), ('daily_meal_plans'), ('users'), ('keycloak')
 )
 SELECT role_name, database_name,
 	   has_database_privilege(role_name, database_name, 'CONNECT') AS can_connect,
@@ -130,7 +133,7 @@ ORDER BY role_name, database_name;
 
 The ACL query should return zero rows. Each role should have `CONNECT` only to its own database and should have all administrator flags set to false. Verify denial directly by connecting as `ingredients_app` to `recipes`; PostgreSQL should reject the connection. The provisioner reruns these ACL operations and synchronizes the role passwords on the next AppHost start, including with an existing volume.
 
-After an API is ready, each service's migrations should be present in its own database:
+After an API is ready, each service's migrations should be present in its own database. Keycloak uses its database for identity persistence; it does not use EF migrations:
 
 ```powershell
 psql -h 127.0.0.1 -p <postgres-host-port> -U ingredients_app -d ingredients -W -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId";'
@@ -148,7 +151,7 @@ Before intentionally resetting PostgreSQL demonstration data, stop AppHost and t
 pg_dump -h 127.0.0.1 -p <postgres-host-port> -U ingredients_app -W -Fc -f ingredients.dump ingredients
 ```
 
-Restore to a deliberately selected database with `pg_restore` after provisioning, using the corresponding service role and password prompt. To reset all local PostgreSQL demonstration data, stop AppHost, verify the exact Aspire volume name using `docker volume ls`, and remove only the `ctrleat-postgres-data` volume (or its Aspire-prefixed actual name if listed). The next AppHost start recreates the six databases and roles and applies migrations. This reset destroys PostgreSQL demonstration data; it does not touch any SQLite database file.
+To reset all local PostgreSQL demonstration data, stop AppHost, verify the exact Aspire volume name using `docker volume ls`, and remove only the `ctrleat-postgres-data` volume (or its Aspire-prefixed actual name if listed). The next AppHost start recreates the seven databases and roles and applies API migrations. This reset destroys PostgreSQL and Keycloak identity data; it does not touch any SQLite database file or the separate Compose Keycloak volume.
 
 Existing SQLite files and migrations are preserved and remain available for independent local execution and automated tests. SQLite data is **not** automatically imported or copied into PostgreSQL.
 

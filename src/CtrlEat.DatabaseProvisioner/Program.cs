@@ -7,7 +7,8 @@ var services = new[]
     new DatabaseService("storage_locations", "storage_locations_app", "DatabaseProvisioning__StorageLocationsPassword"),
     new DatabaseService("grocery_lists", "grocery_lists_app", "DatabaseProvisioning__GroceryListsPassword"),
     new DatabaseService("daily_meal_plans", "daily_meal_plans_app", "DatabaseProvisioning__DailyMealPlansPassword"),
-    new DatabaseService("users", "users_app", "DatabaseProvisioning__UsersPassword")
+    new DatabaseService("users", "users_app", "DatabaseProvisioning__UsersPassword"),
+    new DatabaseService("keycloak", "keycloak_app", "DatabaseProvisioning__KeycloakPassword")
 };
 
 try
