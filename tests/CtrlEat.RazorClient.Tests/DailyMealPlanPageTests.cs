@@ -12,10 +12,9 @@ public sealed class DailyMealPlanPageTests
     public async Task IndexListsDateFilteredPlansAndDisplaysApiCalculatedCalories()
     {
         var handler = new RecordingHandler(new RecordedResponse($"[{DailyMealPlanJson}]"));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler))
-        {
-            Date = new DateOnly(2026, 3, 5)
-        };
+        var recipeHandler = new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson));
+        var model = CreateIndexModel(handler, recipeHandler);
+        model.Date = new DateOnly(2026, 3, 5);
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
@@ -24,22 +23,60 @@ public sealed class DailyMealPlanPageTests
         Assert.Equal("GET", request.Method);
         Assert.Equal("http://mealplans.test/api/daily-meal-plans?date=2026-03-05", request.Uri);
         Assert.Equal(425.5m, Assert.Single(model.Plans).TotalCalories);
+        var recipeRequest = Assert.Single(recipeHandler.Requests);
+        Assert.Equal("Bearer test-token", recipeRequest.Authorization);
+        Assert.Equal("http://recipes.test/api/Recipes?name=&author=", recipeRequest.Uri);
+        Assert.Equal("Breakfast recipe", model.GetRecipeName(1));
+        Assert.Equal("2", IndexModel.FormatSnackQuantity(2.00m));
+        Assert.Equal("1.25", IndexModel.FormatSnackQuantity(1.25m));
+    }
+
+    [Fact]
+    public async Task IndexShowsNotSelectedForOptionalMealsAndUnavailableForDeletedRecipes()
+    {
+        var planJson = DailyMealPlanJson.Replace("\"breakfastRecipeId\":1", "\"breakfastRecipeId\":null")
+            .Replace("\"lunchRecipeId\":2", "\"lunchRecipeId\":99");
+        var model = CreateIndexModel(
+            new RecordingHandler(new RecordedResponse($"[{planJson}]")),
+            new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
+
+        await model.OnGetAsync(CancellationToken.None);
+
+        Assert.Equal("Not selected", model.GetRecipeName(Assert.Single(model.Plans).BreakfastRecipeId));
+        Assert.Equal("Unavailable recipe", model.GetRecipeName(99));
+    }
+
+    [Fact]
+    public async Task IndexPreservesPlansAndCaloriesWhenRecipeCatalogIsUnavailable()
+    {
+        var model = CreateIndexModel(
+            new RecordingHandler(new RecordedResponse($"[{DailyMealPlanJson}]")),
+            new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.ServiceUnavailable)));
+
+        var result = await model.OnGetAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Equal(425.5m, Assert.Single(model.Plans).TotalCalories);
+        Assert.NotNull(model.RecipeOptionsError);
+        Assert.Equal("Unavailable recipe", model.GetRecipeName(1));
     }
 
     [Fact]
     public async Task CreateSubmitsRecipeAssociationsAndSnackAndRedirectsToList()
     {
         var handler = new RecordingHandler(new RecordedResponse(DailyMealPlanJson));
-        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler))
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Input = new EditorInput
         {
-            Input = new EditorInput
-            {
-                Date = new DateOnly(2026, 3, 5),
-                BreakfastRecipeId = 1,
-                LunchRecipeId = 2,
-                DinnerRecipeId = 3,
-                Snacks = [new EditorSnackInput { ItemId = 4, Quantity = 1.25m, Unit = " cups " }]
-            }
+            Date = new DateOnly(2026, 3, 5),
+            BreakfastRecipeId = 1,
+            LunchRecipeId = 2,
+            DinnerRecipeId = 3,
+            Snacks =
+            [
+                new EditorSnackInput { ItemId = 4, Quantity = 1.25m, Unit = " cups " },
+                new EditorSnackInput { IsRecipe = true, ItemId = 1, Quantity = 1, Unit = "serving" }
+            ]
         };
 
         var result = Assert.IsType<RedirectToPageResult>(await model.OnPostAsync(CancellationToken.None));
@@ -52,6 +89,7 @@ public sealed class DailyMealPlanPageTests
         Assert.Contains("\"lunchRecipeId\":2", request.Body);
         Assert.Contains("\"dinnerRecipeId\":3", request.Body);
         Assert.Contains("\"unit\":\"cups\"", request.Body);
+        Assert.Contains("\"isRecipe\":true,\"itemId\":1", request.Body);
         Assert.DoesNotContain("totalCalories", request.Body);
     }
 
@@ -61,7 +99,8 @@ public sealed class DailyMealPlanPageTests
         var handler = new RecordingHandler(
             new RecordedResponse(DailyMealPlanJson),
             new RecordedResponse(DailyMealPlanJson));
-        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler)) { Id = 9 };
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Id = 9;
 
         Assert.IsType<PageResult>(await model.OnGetAsync(CancellationToken.None));
         Assert.Equal(1, model.Input.BreakfastRecipeId);
@@ -86,10 +125,8 @@ public sealed class DailyMealPlanPageTests
     public async Task DeleteSubmitsPostActionAndReturnsToFilteredList()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.NoContent));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler))
-        {
-            Date = new DateOnly(2026, 3, 5)
-        };
+        var model = CreateIndexModel(handler, new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
+        model.Date = new DateOnly(2026, 3, 5);
 
         var result = Assert.IsType<RedirectToPageResult>(await model.OnPostDeleteAsync(9, CancellationToken.None));
 
@@ -104,12 +141,10 @@ public sealed class DailyMealPlanPageTests
     public async Task InvalidDateAndSnackQuantityReturnFieldErrorsWithoutCallingApi()
     {
         var handler = new RecordingHandler(new RecordedResponse(DailyMealPlanJson));
-        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler))
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Input = new EditorInput
         {
-            Input = new EditorInput
-            {
-                Snacks = [new EditorSnackInput { ItemId = 4, Quantity = 0, Unit = "cups" }]
-            }
+            Snacks = [new EditorSnackInput { ItemId = 4, Quantity = 0, Unit = "cups" }]
         };
 
         var result = await model.OnPostAsync(CancellationToken.None);
@@ -124,7 +159,7 @@ public sealed class DailyMealPlanPageTests
     public async Task UnauthorizedListShowsSessionErrorWithoutRechallenging()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
+        var model = CreateIndexModel(handler, new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
@@ -137,7 +172,7 @@ public sealed class DailyMealPlanPageTests
     public async Task UnauthorizedDeleteDoesNotRetryListOrChallenge()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
+        var model = CreateIndexModel(handler, new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
 
         var result = await model.OnPostDeleteAsync(9, CancellationToken.None);
 
@@ -150,7 +185,8 @@ public sealed class DailyMealPlanPageTests
     public async Task UnauthorizedEditDisplaysSessionErrorWithoutChallenge()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));
-        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler)) { Id = 9 };
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Id = 9;
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
@@ -163,7 +199,7 @@ public sealed class DailyMealPlanPageTests
     public async Task ForbiddenListShowsPermissionMessage()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Forbidden));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
+        var model = CreateIndexModel(handler, new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
@@ -176,13 +212,11 @@ public sealed class DailyMealPlanPageTests
     {
         var handler = new RecordingHandler(new RecordedResponse(
             "{\"error\":\"Unit is invalid.\",\"field\":\"Snacks[0].Unit\"}", HttpStatusCode.BadRequest));
-        var model = new EditModel(DailyMealPlanTestSupport.CreateClient(handler))
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Input = new EditorInput
         {
-            Input = new EditorInput
-            {
-                Date = new DateOnly(2026, 3, 5),
-                Snacks = [new EditorSnackInput { ItemId = 4, Quantity = 1, Unit = "scoops" }]
-            }
+            Date = new DateOnly(2026, 3, 5),
+            Snacks = [new EditorSnackInput { ItemId = 4, Quantity = 1, Unit = "scoops" }]
         };
 
         var result = await model.OnPostAsync(CancellationToken.None);
@@ -194,10 +228,87 @@ public sealed class DailyMealPlanPageTests
     }
 
     [Fact]
+    public async Task EditLoadsNamedSelectionsAndPreservesCurrentIds()
+    {
+        var handler = new RecordingHandler(new RecordedResponse(DailyMealPlanJson));
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Id = 9;
+
+        await model.OnGetAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { "Apple" }, model.AvailableIngredients.Select(ingredient => ingredient.Name));
+        Assert.Equal(new[] { "Breakfast recipe", "Dinner recipe", "Lunch recipe" }, model.AvailableRecipes.Select(recipe => recipe.Name));
+        Assert.Equal(1, model.Input.BreakfastRecipeId);
+        Assert.Equal(4, Assert.Single(model.Input.Snacks).ItemId);
+    }
+
+    [Fact]
+    public async Task SnackRecipeMustComeFromRecipeChoicesRatherThanIngredientChoices()
+    {
+        var handler = new RecordingHandler(new RecordedResponse(DailyMealPlanJson));
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Input = new EditorInput
+        {
+            Date = new DateOnly(2026, 3, 5),
+            Snacks = [new EditorSnackInput { IsRecipe = true, ItemId = 4, Quantity = 1 }]
+        };
+
+        var result = await model.OnPostAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Contains(model.ModelState, entry => entry.Key == "Input.Snacks[0].ItemId");
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task EmptyCatalogsAllowOptionalMealsAndShowNoLookupError()
+    {
+        var handler = new RecordingHandler(new RecordedResponse(DailyMealPlanJson));
+        var model = new EditModel(
+            DailyMealPlanTestSupport.CreateClient(handler),
+            RecipeTestSupport.CreateIngredientClient(new RecordingHandler(new RecordedResponse("[]"))),
+            RecipeTestSupport.CreateRecipeClient(new RecordingHandler(new RecordedResponse("[]"))))
+        {
+            Input = new EditorInput { Date = new DateOnly(2026, 3, 5) }
+        };
+
+        var result = await model.OnPostAsync(CancellationToken.None);
+
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.Empty(model.AvailableRecipes);
+        Assert.Empty(model.AvailableIngredients);
+        Assert.Empty(model.ModelState);
+    }
+
+    [Fact]
+    public async Task FailedCatalogRequestsAreShownWithoutRedirectingOrDiscardingFormValues()
+    {
+        var model = new EditModel(
+            DailyMealPlanTestSupport.CreateClient(new RecordingHandler(new RecordedResponse(DailyMealPlanJson))),
+            RecipeTestSupport.CreateIngredientClient(new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.ServiceUnavailable))),
+            RecipeTestSupport.CreateRecipeClient(new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized))))
+        {
+            Input = new EditorInput
+            {
+                BreakfastRecipeId = 7,
+                Snacks = [new EditorSnackInput { ItemId = 8, Quantity = 1 }]
+            }
+        };
+
+        var result = await model.OnGetAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.NotNull(model.RecipeOptionsError);
+        Assert.NotNull(model.IngredientOptionsError);
+        Assert.Equal(7, model.Input.BreakfastRecipeId);
+        Assert.Equal(8, Assert.Single(model.Input.Snacks).ItemId);
+    }
+
+    [Fact]
     public async Task DependencyUnavailableIsShownWithoutLeakingTransportDetails()
     {
         var handler = new ThrowingHandler(new HttpRequestException("private upstream address"));
-        var model = new IndexModel(DailyMealPlanTestSupport.CreateClient(handler));
+        var model = CreateIndexModel(handler, new RecordingHandler(new RecordedResponse(DailyMealPlanTestSupport.RecipeListJson)));
 
         var result = await model.OnGetAsync(CancellationToken.None);
 
@@ -205,6 +316,9 @@ public sealed class DailyMealPlanPageTests
         Assert.Contains("unavailable", model.Error, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("private upstream address", model.Error);
     }
+
+    private static IndexModel CreateIndexModel(HttpMessageHandler mealPlanHandler, HttpMessageHandler recipeHandler) =>
+        new(DailyMealPlanTestSupport.CreateClient(mealPlanHandler), RecipeTestSupport.CreateRecipeClient(recipeHandler));
 
     private sealed class ThrowingHandler(Exception exception) : HttpMessageHandler
     {

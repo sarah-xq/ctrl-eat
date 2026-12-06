@@ -4,5 +4,17 @@
 <label asp-for="Input.Type"></label><input asp-for="Input.Type" /><span asp-validation-for="Input.Type"></span>
 <label asp-for="Input.MinimumTemperature"></label><input asp-for="Input.MinimumTemperature" step="0.01" /><span asp-validation-for="Input.MinimumTemperature"></span>
 <label asp-for="Input.MaximumTemperature"></label><input asp-for="Input.MaximumTemperature" step="0.01" /><span asp-validation-for="Input.MaximumTemperature"></span>
-<label asp-for="IngredientIdsText">Ingredient IDs (comma-separated)</label><input asp-for="IngredientIdsText" placeholder="1, 2, 3" /><span asp-validation-for="IngredientIdsText"></span>
+<label asp-for="Input.IngredientIds">Ingredients</label>
+<select asp-for="Input.IngredientIds" multiple size="8">
+    @if (Model.AvailableIngredients.Count == 0)
+    {
+        <option disabled>No ingredients available</option>
+    }
+    @foreach (var ingredient in Model.AvailableIngredients)
+    {
+        <option value="@ingredient.Id">@ingredient.Name (@ingredient.FoodGroup)</option>
+    }
+</select>
+<span asp-validation-for="Input.IngredientIds"></span>
+@if (Model.IngredientOptionsError is not null) { <div class="alert" role="alert">Ingredient choices could not be loaded: @Model.IngredientOptionsError</div> }
 <button type="submit">@Model.SubmitLabel</button> <a class="button secondary" asp-page="Index">Cancel</a>

@@ -13,6 +13,10 @@
 {
     <div class="alert error" role="alert">@Model.Error</div>
 }
+@if (!string.IsNullOrWhiteSpace(Model.RecipeOptionsError))
+{
+    <div class="alert" role="status">Recipe names could not be loaded. Saved meal plans and calorie totals are still shown.</div>
+}
 
 <form method="get" class="filter-form">
     <label asp-for="Date">Filter by date</label>
@@ -39,9 +43,9 @@ else if (Model.Plans.Count > 0)
                     <strong>@plan.TotalCalories.ToString("0.##") calories</strong>
                 </div>
                 <dl>
-                    <dt>Breakfast recipe</dt><dd>@(plan.BreakfastRecipeId?.ToString() ?? "None")</dd>
-                    <dt>Lunch recipe</dt><dd>@(plan.LunchRecipeId?.ToString() ?? "None")</dd>
-                    <dt>Dinner recipe</dt><dd>@(plan.DinnerRecipeId?.ToString() ?? "None")</dd>
+                    <dt>Breakfast</dt><dd>@Model.GetRecipeName(plan.BreakfastRecipeId)</dd>
+                    <dt>Lunch</dt><dd>@Model.GetRecipeName(plan.LunchRecipeId)</dd>
+                    <dt>Dinner</dt><dd>@Model.GetRecipeName(plan.DinnerRecipeId)</dd>
                 </dl>
                 @if (plan.Snacks.Count > 0)
                 {
@@ -49,7 +53,7 @@ else if (Model.Plans.Count > 0)
                     <ul>
                         @foreach (var snack in plan.Snacks)
                         {
-                            <li>@(snack.Name ?? $"Item {snack.ItemId}") — @snack.Quantity @snack.Unit (@snack.Calories.ToString("0.##") calories)</li>
+                            <li>@(snack.Name ?? (snack.IsRecipe ? "Unavailable recipe" : "Unavailable ingredient")) — @IndexModel.FormatSnackQuantity(snack.Quantity) @snack.Unit (@snack.Calories.ToString("0.##") calories)</li>
                         }
                     </ul>
                 }

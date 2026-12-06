@@ -20,7 +20,7 @@
         @if (User.Identity?.IsAuthenticated == true) { <a href="/logout">Sign out</a> }
     </header>
     <main class="container">@RenderBody()</main>
-    <footer class="container"><small>Ctrl Eat Milestone 3</small></footer>
+    <footer class="container"><small>Ctrl Eat</small></footer>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

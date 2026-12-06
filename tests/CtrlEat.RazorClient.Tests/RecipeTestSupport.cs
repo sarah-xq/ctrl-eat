@@ -15,6 +15,14 @@ internal static class RecipeTestSupport
         new(new TestFactory("IngredientApi", new HttpClient(handler) { BaseAddress = new Uri("http://ingredients.test/") }),
             new HttpContextAccessor { HttpContext = CreateContext() });
 
+    public static StorageLocationApiClient CreateStorageLocationClient(HttpMessageHandler handler) =>
+        new(new TestFactory("StorageLocationApi", new HttpClient(handler) { BaseAddress = new Uri("http://storage.test/") }),
+            new HttpContextAccessor { HttpContext = CreateContext() });
+
+    public static GroceryListApiClient CreateGroceryListClient(HttpMessageHandler handler) =>
+        new(new TestFactory("GroceryListApi", new HttpClient(handler) { BaseAddress = new Uri("http://grocery.test/") }),
+            new HttpContextAccessor { HttpContext = CreateContext() });
+
     public static DefaultHttpContext CreateContext()
     {
         var context = new DefaultHttpContext();

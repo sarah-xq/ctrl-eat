@@ -13,6 +13,14 @@
 {
     <div class="alert error" role="alert">@Model.Error</div>
 }
+@if (Model.RecipeOptionsError is not null)
+{
+    <div class="alert" role="alert">Recipe choices could not be loaded: @Model.RecipeOptionsError</div>
+}
+@if (Model.IngredientOptionsError is not null)
+{
+    <div class="alert" role="alert">Ingredient choices could not be loaded: @Model.IngredientOptionsError</div>
+}
 
 <form method="post" class="plan-form">
     <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
@@ -23,12 +31,27 @@
 
     <fieldset>
         <legend>Meals</legend>
-        <label asp-for="Input.BreakfastRecipeId">Breakfast recipe ID</label>
-        <input asp-for="Input.BreakfastRecipeId" type="number" min="1" />
-        <label asp-for="Input.LunchRecipeId">Lunch recipe ID</label>
-        <input asp-for="Input.LunchRecipeId" type="number" min="1" />
-        <label asp-for="Input.DinnerRecipeId">Dinner recipe ID</label>
-        <input asp-for="Input.DinnerRecipeId" type="number" min="1" />
+        <label asp-for="Input.BreakfastRecipeId">Breakfast</label>
+        <select asp-for="Input.BreakfastRecipeId">
+            <option value="">None</option>
+            @if (Model.AvailableRecipes.Count == 0) { <option disabled>No recipes available</option> }
+            @foreach (var recipe in Model.AvailableRecipes) { <option value="@recipe.Id">@recipe.Name</option> }
+        </select>
+        <span asp-validation-for="Input.BreakfastRecipeId"></span>
+        <label asp-for="Input.LunchRecipeId">Lunch</label>
+        <select asp-for="Input.LunchRecipeId">
+            <option value="">None</option>
+            @if (Model.AvailableRecipes.Count == 0) { <option disabled>No recipes available</option> }
+            @foreach (var recipe in Model.AvailableRecipes) { <option value="@recipe.Id">@recipe.Name</option> }
+        </select>
+        <span asp-validation-for="Input.LunchRecipeId"></span>
+        <label asp-for="Input.DinnerRecipeId">Dinner</label>
+        <select asp-for="Input.DinnerRecipeId">
+            <option value="">None</option>
+            @if (Model.AvailableRecipes.Count == 0) { <option disabled>No recipes available</option> }
+            @foreach (var recipe in Model.AvailableRecipes) { <option value="@recipe.Id">@recipe.Name</option> }
+        </select>
+        <span asp-validation-for="Input.DinnerRecipeId"></span>
     </fieldset>
 
     <fieldset>
@@ -36,20 +59,65 @@
         <div id="snacks" data-snack-list>
             @for (var index = 0; index < Model.Input.Snacks.Count; index++)
             {
-                <div class="snack-row" data-snack-row>
+                var row = Model.Input.Snacks[index];
+                <div class="snack-row" data-snack-row data-snack-type="@(row.IsRecipe ? "recipe" : "ingredient")">
                     <label>
                         <input asp-for="Input.Snacks[index].IsRecipe" data-snack-field="isRecipe" />
                         Recipe
                     </label>
-                    <label>Item ID <input asp-for="Input.Snacks[index].ItemId" data-snack-field="itemId" min="1" /></label>
+                    <label data-snack-selection="ingredient" hidden="@(row.IsRecipe ? "hidden" : null)">
+                        Ingredient
+                        <select name="Input.Snacks[@index].ItemId" id="snack-ingredient-@index" data-snack-field="itemId" data-snack-kind="ingredient" disabled="@(row.IsRecipe ? "disabled" : null)">
+                            <option value="">Select an ingredient</option>
+                            @if (Model.AvailableIngredients.Count == 0) { <option disabled>No ingredients available</option> }
+                            @foreach (var ingredient in Model.AvailableIngredients)
+                            {
+                                <option value="@ingredient.Id" selected="@(!row.IsRecipe && row.ItemId == ingredient.Id ? "selected" : null)">@ingredient.Name (@ingredient.FoodGroup)</option>
+                            }
+                        </select>
+                    </label>
+                    <label data-snack-selection="recipe" hidden="@(!row.IsRecipe ? "hidden" : null)">
+                        Recipe
+                        <select name="Input.Snacks[@index].ItemId" id="snack-recipe-@index" data-snack-field="itemId" data-snack-kind="recipe" disabled="@(!row.IsRecipe ? "disabled" : null)">
+                            <option value="">Select a recipe</option>
+                            @if (Model.AvailableRecipes.Count == 0) { <option disabled>No recipes available</option> }
+                            @foreach (var recipe in Model.AvailableRecipes)
+                            {
+                                <option value="@recipe.Id" selected="@(row.IsRecipe && row.ItemId == recipe.Id ? "selected" : null)">@recipe.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <span asp-validation-for="Input.Snacks[index].ItemId"></span>
                     <label>Quantity <input asp-for="Input.Snacks[index].Quantity" data-snack-field="quantity" min="0.000001" step="any" /></label>
                     <label>Unit <input asp-for="Input.Snacks[index].Unit" data-snack-field="unit" /></label>
                     <button type="button" class="danger secondary" data-remove-snack>Remove</button>
-                    <span asp-validation-for="Input.Snacks[index].Quantity"></span>
-                    <span asp-validation-for="Input.Snacks[index].Unit"></span>
                 </div>
             }
         </div>
+        <template id="snack-template">
+            <div class="snack-row" data-snack-row data-snack-type="ingredient">
+                <label><input type="hidden" value="false" data-snack-hidden="isRecipe" /><input type="checkbox" value="true" data-snack-field="isRecipe" /> Recipe</label>
+                <label data-snack-selection="ingredient">
+                    Ingredient
+                    <select name="Input.Snacks[__index__].ItemId" id="snack-ingredient-__index__" data-snack-field="itemId" data-snack-kind="ingredient">
+                        <option value="">Select an ingredient</option>
+                        @if (Model.AvailableIngredients.Count == 0) { <option disabled>No ingredients available</option> }
+                        @foreach (var ingredient in Model.AvailableIngredients) { <option value="@ingredient.Id">@ingredient.Name (@ingredient.FoodGroup)</option> }
+                    </select>
+                </label>
+                <label data-snack-selection="recipe" hidden>
+                    Recipe
+                    <select name="Input.Snacks[__index__].ItemId" id="snack-recipe-__index__" data-snack-field="itemId" data-snack-kind="recipe" disabled>
+                        <option value="">Select a recipe</option>
+                        @if (Model.AvailableRecipes.Count == 0) { <option disabled>No recipes available</option> }
+                        @foreach (var recipe in Model.AvailableRecipes) { <option value="@recipe.Id">@recipe.Name</option> }
+                    </select>
+                </label>
+                <label>Quantity <input type="number" min="0.000001" step="any" value="1" data-snack-field="quantity" /></label>
+                <label>Unit <input type="text" data-snack-field="unit" /></label>
+                <button type="button" class="danger secondary" data-remove-snack>Remove</button>
+            </div>
+        </template>
         <button type="button" class="secondary" data-add-snack>Add snack</button>
     </fieldset>
 

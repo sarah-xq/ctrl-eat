@@ -3,11 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CtrlEat.RazorClient.Pages.GroceryLists;
 
-public sealed class CreateModel(GroceryListApiClient api) : FormModel
+public sealed class CreateModel(GroceryListApiClient api, IngredientApiClient ingredientApi) : FormModel(ingredientApi)
 {
+    public Task OnGetAsync(CancellationToken cancellationToken) => LoadIngredientOptionsAsync(cancellationToken);
+
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         SubmitLabel = "Create";
+        await LoadIngredientOptionsAsync(cancellationToken);
         if (!PrepareInput()) return Page();
         try
         {
