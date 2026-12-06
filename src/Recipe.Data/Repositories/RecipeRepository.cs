@@ -19,9 +19,12 @@ public sealed class RecipeRepository(RecipeDbContext dbContext) : IRecipeReposit
     public async Task<IReadOnlyList<DomainRecipe>> FindByNameAsync(string name, CancellationToken cancellationToken = default)
     {
         var pattern = $"%{EscapeLikePattern(name)}%";
-        var records = await dbContext.Recipes.AsNoTracking()
+        var query = dbContext.Recipes.AsNoTracking();
+        query = dbContext.Database.IsNpgsql()
+            ? query.Where(recipe => EF.Functions.ILike(recipe.Name, pattern, "\\"))
+            : query.Where(recipe => EF.Functions.Like(recipe.Name, pattern, "\\"));
+        var records = await query
             .Include(recipe => recipe.RecipeIngredients)
-            .Where(recipe => EF.Functions.Like(recipe.Name, pattern, "\\"))
             .OrderBy(recipe => recipe.Id)
             .ToListAsync(cancellationToken);
         return records.Select(ToDomain).ToList();
@@ -30,9 +33,12 @@ public sealed class RecipeRepository(RecipeDbContext dbContext) : IRecipeReposit
     public async Task<IReadOnlyList<DomainRecipe>> FindByAuthorAsync(string author, CancellationToken cancellationToken = default)
     {
         var pattern = $"%{EscapeLikePattern(author)}%";
-        var records = await dbContext.Recipes.AsNoTracking()
+        var query = dbContext.Recipes.AsNoTracking();
+        query = dbContext.Database.IsNpgsql()
+            ? query.Where(recipe => recipe.Author != null && EF.Functions.ILike(recipe.Author, pattern, "\\"))
+            : query.Where(recipe => recipe.Author != null && EF.Functions.Like(recipe.Author, pattern, "\\"));
+        var records = await query
             .Include(recipe => recipe.RecipeIngredients)
-            .Where(recipe => recipe.Author != null && EF.Functions.Like(recipe.Author, pattern, "\\"))
             .OrderBy(recipe => recipe.Id)
             .ToListAsync(cancellationToken);
         return records.Select(ToDomain).ToList();

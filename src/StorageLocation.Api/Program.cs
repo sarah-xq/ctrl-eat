@@ -19,6 +19,7 @@ public partial class Program
             ?? throw new InvalidOperationException("Authentication:Audience is required.");
         var connectionString = builder.Configuration.GetConnectionString("StorageLocation")
             ?? throw new InvalidOperationException("ConnectionStrings:StorageLocation is required.");
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
         var ingredientApiBaseUrl = builder.Configuration["IngredientApi:BaseUrl"];
         var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         if (!Uri.TryCreate(ingredientApiBaseUrl, UriKind.Absolute, out var ingredientApiUri)
@@ -35,7 +36,9 @@ public partial class Program
             throw new InvalidOperationException("IngredientApi:TokenEndpoint must be configured as an absolute HTTP or HTTPS URL.");
         }
 
-        builder.Services.AddDbContext<StorageLocationDbContext>(options => options.UseSqlite(connectionString));
+        builder.Services.AddDbContext<StorageLocationDbContext>(options =>
+            StorageLocationDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<StorageLocationDbContext>("database");
         builder.Services.AddScoped<IStorageLocationRepository, StorageLocationRepository>();
         builder.Services.AddScoped<StorageLocationService>();
         builder.Services.Configure<IngredientApiOptions>(builder.Configuration.GetSection("IngredientApi"));

@@ -16,10 +16,12 @@ public partial class Program
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
             ?? throw new InvalidOperationException("Authentication:Audience is required.");
-        var connectionString = builder.Configuration.GetConnectionString("Ingredient")
-            ?? throw new InvalidOperationException("ConnectionStrings:Ingredient is required.");
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
+        var connectionString = builder.Configuration.GetConnectionString("Ingredient");
 
-        builder.Services.AddDbContext<IngredientDbContext>(options => options.UseSqlite(connectionString));
+        builder.Services.AddDbContext<IngredientDbContext>(options =>
+            IngredientDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<IngredientDbContext>("database");
         builder.Services.AddScoped<IIngredientRepository, IngredientRepository>();
         builder.Services.AddScoped<IngredientService>();
         builder.Services.AddControllers();

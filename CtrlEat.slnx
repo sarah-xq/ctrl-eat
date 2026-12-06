@@ -2,20 +2,27 @@
   <Folder Name="/src/">
     <Project Path="src/CtrlEat.AppHost/CtrlEat.AppHost.csproj" />
     <Project Path="src/CtrlEat.Contracts/CtrlEat.Contracts.csproj" />
+    <Project Path="src/CtrlEat.DatabaseProvisioner/CtrlEat.DatabaseProvisioner.csproj" />
     <Project Path="src/CtrlEat.RazorClient/CtrlEat.RazorClient.csproj" />
+    <Project Path="src/GroceryList.PostgreSqlMigrations/GroceryList.PostgreSqlMigrations.csproj" />
     <Project Path="src/Ingredient.Api/Ingredient.Api.csproj" />
     <Project Path="src/Ingredient.Data/Ingredient.Data.csproj" />
     <Project Path="src/Ingredient.Domain/Ingredient.Domain.csproj" />
     <Project Path="src/CtrlEat.ServiceDefaults/CtrlEat.ServiceDefaults.csproj" />
+    <Project Path="src/DailyMealPlan.PostgreSqlMigrations/DailyMealPlan.PostgreSqlMigrations.csproj" />
     <Project Path="src/GroceryList.Api/GroceryList.Api.csproj" />
     <Project Path="src/GroceryList.Data/GroceryList.Data.csproj" />
     <Project Path="src/GroceryList.Domain/GroceryList.Domain.csproj" />
+    <Project Path="src/Ingredient.PostgreSqlMigrations/Ingredient.PostgreSqlMigrations.csproj" />
     <Project Path="src/Recipe.Api/Recipe.Api.csproj" />
     <Project Path="src/Recipe.Data/Recipe.Data.csproj" />
     <Project Path="src/Recipe.Domain/Recipe.Domain.csproj" />
+    <Project Path="src/Recipe.PostgreSqlMigrations/Recipe.PostgreSqlMigrations.csproj" />
     <Project Path="src/StorageLocation.Api/StorageLocation.Api.csproj" />
     <Project Path="src/StorageLocation.Data/StorageLocation.Data.csproj" />
     <Project Path="src/StorageLocation.Domain/StorageLocation.Domain.csproj" />
+    <Project Path="src/StorageLocation.PostgreSqlMigrations/StorageLocation.PostgreSqlMigrations.csproj" />
+    <Project Path="src/User.PostgreSqlMigrations/User.PostgreSqlMigrations.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CtrlEat.RazorClient.Tests/CtrlEat.RazorClient.Tests.csproj" />

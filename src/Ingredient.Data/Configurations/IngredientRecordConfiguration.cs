@@ -23,24 +23,18 @@ public sealed class IngredientRecordConfiguration : IEntityTypeConfiguration<Ing
         builder.Property(ingredient => ingredient.Id)
             .ValueGeneratedOnAdd();
         builder.Property(ingredient => ingredient.Name)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(ingredient => ingredient.FoodGroup)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(ingredient => ingredient.ExpiryDate)
-            .HasConversion(NullableUtcTicksConverter)
-            .HasColumnType("INTEGER");
+            .HasConversion(NullableUtcTicksConverter);
         builder.Property(ingredient => ingredient.Calories)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(ingredient => ingredient.CreatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
         builder.Property(ingredient => ingredient.UpdatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
     }
 }

@@ -20,6 +20,7 @@ public partial class Program
             ?? throw new InvalidOperationException("Authentication:Audience is required.");
         var connectionString = builder.Configuration.GetConnectionString("Recipe")
             ?? throw new InvalidOperationException("ConnectionStrings:Recipe is required.");
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
         var dependency = builder.Configuration.GetSection("IngredientApi").Get<RecipeDependencyOptions>() ?? new();
         var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         if (!Uri.TryCreate(dependency.BaseUrl, UriKind.Absolute, out var ingredientBaseUri)
@@ -33,7 +34,9 @@ public partial class Program
 
         builder.Services.Configure<RecipeDependencyOptions>(builder.Configuration.GetSection("IngredientApi"));
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddDbContext<RecipeDbContext>(options => options.UseSqlite(connectionString));
+        builder.Services.AddDbContext<RecipeDbContext>(options =>
+            RecipeDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<RecipeDbContext>("database");
         builder.Services.AddScoped<IRecipeRepository, RecipeRepository>();
         builder.Services.AddScoped<RecipeService>();
         builder.Services.AddExceptionHandler<DependencyExceptionHandler>();

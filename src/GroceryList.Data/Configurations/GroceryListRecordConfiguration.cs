@@ -18,15 +18,12 @@ public sealed class GroceryListRecordConfiguration : IEntityTypeConfiguration<Gr
 
         builder.Property(list => list.Id).ValueGeneratedOnAdd();
         builder.Property(list => list.Date)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(list => list.CreatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
         builder.Property(list => list.UpdatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
 
         builder.HasMany(list => list.IngredientReferences)

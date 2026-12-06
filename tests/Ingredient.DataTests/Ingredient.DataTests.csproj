@@ -11,5 +11,6 @@
 	<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
 	<Using Include="Xunit" />
 	<ProjectReference Include="../../src/Ingredient.Data/Ingredient.Data.csproj" />
+	<ProjectReference Include="../../src/Ingredient.PostgreSqlMigrations/Ingredient.PostgreSqlMigrations.csproj" />
   </ItemGroup>
 </Project>

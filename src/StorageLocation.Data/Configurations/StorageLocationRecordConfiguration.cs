@@ -19,24 +19,18 @@ public sealed class StorageLocationRecordConfiguration : IEntityTypeConfiguratio
         builder.Property(location => location.Id)
             .ValueGeneratedOnAdd();
         builder.Property(location => location.Name)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(location => location.Type)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(location => location.MinimumTemperature)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(location => location.MaximumTemperature)
-            .HasColumnType("TEXT")
             .IsRequired();
         builder.Property(location => location.CreatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
         builder.Property(location => location.UpdatedAt)
             .HasConversion(UtcTicksConverter)
-            .HasColumnType("INTEGER")
             .IsRequired();
 
         builder.HasMany(location => location.IngredientReferences)

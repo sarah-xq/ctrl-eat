@@ -7,10 +7,13 @@ public sealed class DesignTimeStorageLocationDbContextFactory : IDesignTimeDbCon
 {
     public StorageLocationDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<StorageLocationDbContext>()
-            .UseSqlite("Data Source=:memory:")
-            .Options;
-
-        return new StorageLocationDbContext(options);
+        var provider = Environment.GetEnvironmentVariable("Database__Provider") ?? "Sqlite";
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__StorageLocation")
+            ?? (string.Equals(provider, "PostgreSql", StringComparison.OrdinalIgnoreCase)
+                ? "Host=localhost;Database=storage_locations;Username=postgres"
+                : "Data Source=:memory:");
+        var options = new DbContextOptionsBuilder<StorageLocationDbContext>();
+        StorageLocationDatabaseOptions.Configure(options, provider, connectionString);
+        return new StorageLocationDbContext(options.Options);
     }
 }

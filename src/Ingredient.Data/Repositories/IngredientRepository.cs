@@ -20,9 +20,11 @@ public sealed class IngredientRepository(IngredientDbContext dbContext) : IIngre
         CancellationToken cancellationToken = default)
     {
         var pattern = $"%{EscapeLikePattern(name)}%";
-        var records = await dbContext.Ingredients
-            .AsNoTracking()
-            .Where(ingredient => EF.Functions.Like(ingredient.Name, pattern, "\\"))
+        var query = dbContext.Ingredients.AsNoTracking();
+        query = dbContext.Database.IsNpgsql()
+            ? query.Where(ingredient => EF.Functions.ILike(ingredient.Name, pattern, "\\"))
+            : query.Where(ingredient => EF.Functions.Like(ingredient.Name, pattern, "\\"));
+        var records = await query
             .OrderBy(ingredient => ingredient.Id)
             .ToListAsync(cancellationToken);
         return records.Select(ToDomain).ToList();
@@ -33,9 +35,11 @@ public sealed class IngredientRepository(IngredientDbContext dbContext) : IIngre
         CancellationToken cancellationToken = default)
     {
         var pattern = EscapeLikePattern(foodGroup);
-        var records = await dbContext.Ingredients
-            .AsNoTracking()
-            .Where(ingredient => EF.Functions.Like(ingredient.FoodGroup, pattern, "\\"))
+        var query = dbContext.Ingredients.AsNoTracking();
+        query = dbContext.Database.IsNpgsql()
+            ? query.Where(ingredient => EF.Functions.ILike(ingredient.FoodGroup, pattern, "\\"))
+            : query.Where(ingredient => EF.Functions.Like(ingredient.FoodGroup, pattern, "\\"));
+        var records = await query
             .OrderBy(ingredient => ingredient.Id)
             .ToListAsync(cancellationToken);
         return records.Select(ToDomain).ToList();

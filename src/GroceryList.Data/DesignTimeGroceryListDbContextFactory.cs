@@ -7,10 +7,13 @@ public sealed class DesignTimeGroceryListDbContextFactory : IDesignTimeDbContext
 {
     public GroceryListDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<GroceryListDbContext>()
-            .UseSqlite("Data Source=:memory:")
-            .Options;
-
-        return new GroceryListDbContext(options);
+        var provider = Environment.GetEnvironmentVariable("Database__Provider") ?? "Sqlite";
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__GroceryList")
+            ?? (string.Equals(provider, "PostgreSql", StringComparison.OrdinalIgnoreCase)
+                ? "Host=localhost;Database=grocery_lists;Username=postgres"
+                : "Data Source=:memory:");
+        var options = new DbContextOptionsBuilder<GroceryListDbContext>();
+        GroceryListDatabaseOptions.Configure(options, provider, connectionString);
+        return new GroceryListDbContext(options.Options);
     }
 }

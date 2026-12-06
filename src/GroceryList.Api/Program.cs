@@ -11,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 var connectionString = builder.Configuration.GetConnectionString("GroceryList")
     ?? throw new InvalidOperationException("ConnectionStrings:GroceryList is required.");
+var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
 var ingredientApiBaseUrl = builder.Configuration["IngredientApi:BaseUrl"];
 var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
 if (!Uri.TryCreate(ingredientApiBaseUrl, UriKind.Absolute, out var ingredientApiUri)
@@ -31,7 +32,9 @@ var authority = builder.Configuration["Authentication:Authority"]
 var audience = builder.Configuration["Authentication:Audience"]
     ?? throw new InvalidOperationException("Authentication:Audience is required.");
 
-builder.Services.AddDbContext<GroceryListDbContext>(options => options.UseSqlite(connectionString));
+builder.Services.AddDbContext<GroceryListDbContext>(options =>
+    GroceryListDatabaseOptions.Configure(options, databaseProvider, connectionString));
+builder.Services.AddHealthChecks().AddDbContextCheck<GroceryListDbContext>("database");
 builder.Services.AddScoped<IGroceryListRepository, GroceryListRepository>();
 builder.Services.AddScoped<GroceryListService>();
 builder.Services.Configure<IngredientApiOptions>(builder.Configuration.GetSection("IngredientApi"));

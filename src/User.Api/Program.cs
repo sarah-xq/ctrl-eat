@@ -21,9 +21,12 @@ public partial class Program
             ?? !(builder.Environment.IsDevelopment()
                 && Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri)
                 && authorityUri.Host is "localhost" or "127.0.0.1" or "::1");
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
+        var connectionString = builder.Configuration.GetConnectionString("User");
 
         builder.Services.AddDbContext<UserDbContext>(options =>
-            options.UseSqlite(builder.Configuration.GetConnectionString("User")));
+            UserDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<UserDbContext>("database");
         builder.Services.AddScoped<UserProfileRepository>();
         builder.Services.AddScoped<UserProfileService>();
         builder.Services.AddScoped<UserProfilePictureService>();

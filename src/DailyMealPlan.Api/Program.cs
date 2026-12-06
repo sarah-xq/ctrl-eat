@@ -17,6 +17,13 @@ public partial class Program
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
             ?? "ctrleat-mealplans";
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
+        var connectionString = builder.Configuration.GetConnectionString("DailyMealPlan");
+        if (string.Equals(databaseProvider, "Sqlite", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = "Data Source=daily-meal-plans.db";
+        }
         var localTransport = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
         var ingredientUrl = builder.Configuration["LookupServices:IngredientBaseUrl"];
         if (!Uri.TryCreate(ingredientUrl, UriKind.Absolute, out var ingredientUri)
@@ -45,9 +52,8 @@ public partial class Program
         }
 
         builder.Services.AddDbContext<DailyMealPlanDbContext>(options =>
-            options.UseSqlite(
-                builder.Configuration.GetConnectionString("DailyMealPlan")
-                ?? "Data Source=daily-meal-plans.db"));
+            DailyMealPlanDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<DailyMealPlanDbContext>("database");
         builder.Services.AddScoped<IDailyMealPlanRepository, EfDailyMealPlanRepository>();
         builder.Services.AddScoped<DailyMealPlanService>();
 
