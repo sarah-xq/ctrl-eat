@@ -112,6 +112,20 @@ public sealed class GroceryListsApiTests
     }
 
     [Fact]
+    public async Task MissingDateReturnsBadRequestWithoutPersistingGroceryList()
+    {
+        using var host = CreateHost();
+        var client = host.Client;
+
+        using var response = await client.PostAsJsonAsync("/api/GroceryLists", new { ingredientIds = Array.Empty<int>() });
+        using var listResponse = await client.GetAsync("/api/GroceryLists");
+        var lists = await listResponse.Content.ReadFromJsonAsync<List<GroceryListResponse>>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(lists!);
+    }
+
+    [Fact]
     public async Task MissingIngredientsReturnBadRequestWithoutPersistingCreateOrUpdate()
     {
         using var host = CreateHost();

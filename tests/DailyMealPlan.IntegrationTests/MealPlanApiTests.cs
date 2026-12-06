@@ -1,10 +1,4 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
+using DailyMealPlan.Domain.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,6 +8,13 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace DailyMealPlan.IntegrationTests;
 
@@ -126,8 +127,38 @@ public sealed class MealPlanApiTests : IDisposable
         };
     }
 
-    [Fact]
-    public async Task MissingIngredientReferenceRemainsBadRequest()
+    [Theory]
+    [InlineData("breakfastRecipeId")]
+    [InlineData("lunchRecipeId")]
+    [InlineData("dinnerRecipeId")]
+    public async Task MissingMealRecipeReferenceReturnsBadRequestWithoutPersistence(string field)
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token());
+
+        using var response = await client.PostAsJsonAsync(Plans, new Dictionary<string, object?>
+        {
+            ["date"] = "2026-11-06",
+            [field] = 999
+        });
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(field, body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("recipe", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("999", body, StringComparison.Ordinal);
+        var plans = await client.GetFromJsonAsync<JsonElement[]>(Plans);
+        Assert.NotNull(plans);
+        Assert.Empty(plans);
+    }
+
+    [Theory]
+    [InlineData(true, "recipe")]
+    [InlineData(false, "ingredient")]
+    public async Task MissingSnackReferenceRemainsBadRequestWithReferenceTypeDetails(
+        bool isRecipe,
+        string referenceType)
     {
         using var host = OpenApi();
         using var client = host.CreateClient();
@@ -136,11 +167,32 @@ public sealed class MealPlanApiTests : IDisposable
         using var response = await client.PostAsJsonAsync(Plans, new
         {
             date = "2026-11-06",
-            snacks = new[] { new { isRecipe = false, itemId = 999, quantity = 1m, unit = "cup" } }
+            snacks = new[] { new { isRecipe, itemId = 999, quantity = 1m, unit = "cup" } }
         });
+        var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("ingredient", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Snacks[0].ItemId", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(referenceType, body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("999", body, StringComparison.Ordinal);
+        var plans = await client.GetFromJsonAsync<JsonElement[]>(Plans);
+        Assert.NotNull(plans);
+        Assert.Empty(plans);
+    }
+
+    [Fact]
+    public async Task UpdatingMissingMealPlanReturnsNotFound()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token());
+
+        using var response = await client.PutAsJsonAsync(Plans + "/999", EmptyPlan);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var plans = await client.GetFromJsonAsync<JsonElement[]>(Plans);
+        Assert.NotNull(plans);
+        Assert.Empty(plans);
     }
 
     [Theory]

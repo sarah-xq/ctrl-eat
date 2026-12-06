@@ -1,6 +1,6 @@
 # Local Keycloak authentication
 
-The Aspire-managed Keycloak instance runs on port `8083`; its database, first-run realm import, client-secret synchronization, and local verification steps are documented in [Milestone 5 Phase 2B](../../Docs/Milestone-5-Phase-2B-Identity-Storage.md). The Compose instance below remains unchanged on port `8082` for standalone runs and legacy verification.
+The Aspire-managed Keycloak instance runs on port `8083`; its database, first-run realm import, client-secret synchronization, and local verification steps are documented in [Milestone 5 Phase 2B](../../Docs/Milestone-5-Phase-2B-Identity-Storage.md). The Compose instance below remains unchanged on port `8082` for independent service runs.
 
 The development realm issuer is `http://localhost:8082/realms/ctrl-eat`. Start Keycloak from the repository root with:
 

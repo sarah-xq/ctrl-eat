@@ -72,7 +72,7 @@ public sealed class StorageLocationsApiTests
         (await client.PostAsJsonAsync("/api/StorageLocations", Request("Chest freezer", "Frozen"))).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/api/StorageLocations", Request("Pantry", "Dry"))).EnsureSuccessStatusCode();
 
-        using var response = await client.GetAsync("/api/StorageLocations?name=freezer&type=Frozen");
+        using var response = await client.GetAsync("/api/StorageLocations?name=FREEZER&type=frozen");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var results = await response.Content.ReadFromJsonAsync<List<StorageLocationResponse>>();
 

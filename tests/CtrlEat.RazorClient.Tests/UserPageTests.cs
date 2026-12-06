@@ -47,6 +47,7 @@ public sealed class UserPageTests
 
         Assert.IsType<PageResult>(result);
         Assert.False(model.SignInRequired);
+        Assert.NotNull(model.Error);
         Assert.NotEmpty(model.Error);
     }
 

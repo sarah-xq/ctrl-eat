@@ -49,12 +49,4 @@ The local AppHost supplies the logical service-discovery addresses; no allocated
 
 ## Legacy test coverage mapping
 
-No legacy project, test, or source file is removed in Phase 1.
-
-| Legacy suite | Behaviors already covered by independent service tests | Remaining differences or gaps |
-|---|---|---|
-| `CtrlEat.Tests/GroceryListServiceTests.cs` | CRUD/routes and response fields, date-only filtering, null/empty and duplicate ingredient IDs, invalid IDs, unknown ingredient create/update not persisting, missing list IDs, timestamps/domain invariants, authorization, health, and dependency failures are covered across `GroceryList.UnitTests` and `GroceryList.ApiTests`. | The old controller expected 404 for an update with a missing ingredient; the independent API explicitly tests 400 for missing ingredients on create/update. This is an intentional observable difference to preserve, not a reason to remove the old test without review. |
-| `CtrlEat.Tests/StorageLocationServiceTests.cs` | Name/type/temperature validation, trimming, duplicate and invalid ingredient IDs, CRUD, filtering, missing locations, dependency outage/timeout/cancellation, no partial persistence, scopes, JWT handling, and public health have current Domain/API tests. | The old controller expected 404 when an update referenced a missing ingredient; the independent API tests unknown ingredients as 400. Preserve this distinction in the cleanup review. |
-| `CtrlEat.Tests/DailyMealPlanReferenceValidationTests.cs` | Current DailyMealPlan tests cover dependency failure handling, missing ingredient references, health/auth scopes, owner/data preservation across failures/restart, and calorie calculations. | The legacy tests additionally check individual missing breakfast/lunch/dinner recipe references, recipe-versus-ingredient snack error details, omitted optional references, invalid-reference updates preserving persisted JSON, and a missing-plan update. Those exact cases are not all evident in the current independent tests; retain the legacy suite until equivalent API tests are mapped or added. |
-
-The root application remains a separate monolithic implementation. Its tests characterize legacy behavior but do not validate the independent APIs. Any cleanup requires a separate approval after resolving the differences above.
+Phase 1 intentionally retained the monolith and its tests. The approved Milestone 5 cleanup has since removed them after mapping the legacy coverage to the independent services. See [Milestone 5 Legacy Cleanup](Milestone-5-Legacy-Cleanup.md) for the final coverage mapping, migrated cases, retired implementation-specific assertions, and test counts.

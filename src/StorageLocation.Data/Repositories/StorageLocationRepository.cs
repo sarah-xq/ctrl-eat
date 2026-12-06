@@ -22,17 +22,19 @@ public sealed class StorageLocationRepository(StorageLocationDbContext dbContext
         var query = QueryLocations();
         if (!string.IsNullOrWhiteSpace(name))
         {
+            var normalizedName = name.ToLowerInvariant();
             query = query.Where(location => EF.Functions.Like(
-                location.Name,
-                $"%{EscapeLikePattern(name)}%",
+                location.Name.ToLower(),
+                $"%{EscapeLikePattern(normalizedName)}%",
                 "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(type))
         {
+            var normalizedType = type.ToLowerInvariant();
             query = query.Where(location => EF.Functions.Like(
-                location.Type,
-                EscapeLikePattern(type),
+                location.Type.ToLower(),
+                EscapeLikePattern(normalizedType),
                 "\\"));
         }
 
