@@ -17,6 +17,7 @@ using System.IdentityModel.Tokens.Jwt;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using User.Data;
 using User.Domain.Entities;
+using User.TestSupport;
 
 namespace User.IntegrationTests;
 
@@ -142,7 +143,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var host = OpenApi();
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = TestImages.Jpeg();
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -171,7 +172,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
 
-        var valid = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var valid = TestImages.Jpeg();
         using (var validUpload = new MultipartFormDataContent())
         {
             var file = new ByteArrayContent(valid);
@@ -223,7 +224,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var host = OpenApi(storage);
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = TestImages.Jpeg();
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
@@ -248,7 +249,7 @@ public sealed class UserProfileApiTests : IDisposable
         using var client = host.CreateClient();
         UseToken(client, Token(subject: "alice"));
 
-        var first = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var first = TestImages.Jpeg();
         using (var firstUpload = new MultipartFormDataContent())
         {
             var file = new ByteArrayContent(first);
@@ -258,7 +259,7 @@ public sealed class UserProfileApiTests : IDisposable
                 (await client.PutAsync("/api/users/me/profile-picture", firstUpload)).StatusCode);
         }
 
-        var replacement = new byte[] { 0xFF, 0xD8, 0x03, 0x04, 0xFF, 0xD9 };
+        var replacement = TestImages.JpegOfSize(512);
         using (var replacementUpload = new MultipartFormDataContent())
         {
             var file = new ByteArrayContent(replacement);
@@ -294,7 +295,7 @@ public sealed class UserProfileApiTests : IDisposable
         UseToken(deviceB, deviceBToken);
         UseToken(otherUser, Token(subject: "other-user"));
 
-        var jpeg = new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9 };
+        var jpeg = TestImages.Jpeg();
         using var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(jpeg);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");

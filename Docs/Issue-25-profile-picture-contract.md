@@ -4,15 +4,18 @@
 
 - Maximum encoded size: 5 MiB (`5 * 1024 * 1024` bytes).
 - Allowed content types: `image/jpeg`, `image/png`, and `image/webp`.
-- Content must have a matching supported image signature.
-- JPEG content must begin with `FF D8` and end with `FF D9`.
-- PNG content must begin with the PNG signature and include the `IEND` marker.
-- WebP content must use `RIFF`/`WEBP` container signatures.
+- Content must be a complete, structurally valid image of the declared format.
+- JPEG content must parse as `SOI`, marker segments containing a start-of-frame
+  with non-zero dimensions, at least one start-of-scan, and a final `EOI`.
+- PNG content must start with the PNG signature and contain a valid `IHDR`, at
+  least one `IDAT`, a closing empty `IEND`, and correct chunk checksums.
+- WebP content must have a `RIFF` size that matches the file, a `WEBP` form
+  type, and a complete `VP8 `, `VP8L`, or `VP8X` chunk with a valid payload
+  header.
 
 These checks reject unsupported formats, misleading content types, empty
-content, malformed/truncated signatures, and oversized uploads. Signature
-checks are a contract baseline; a future image implementation should use full
-decoder validation before accepting an upload.
+content, signature-only or truncated files, corrupted chunk data, trailing
+bytes, and oversized uploads.
 
 ## Domain contract
 
