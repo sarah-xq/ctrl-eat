@@ -47,6 +47,24 @@ credential belongs in source control or browser code. The React client uses
 authorization code with PKCE as a public client and keeps its OIDC state in
 session storage; it does not contain a client secret.
 
+## Identity-provider hardening
+
+The development realm (`dev/user-identity/ctrl-eat-realm.json`) configures the
+provider-side controls the API relies on:
+
+- brute-force lockout after 5 failures with escalating waits and permanent
+  lockout until an administrator unlocks the account;
+- a password policy of 12+ characters with upper case, lower case, digit, and
+  special character requirements, excluding the username and email, and the
+  last 3 passwords;
+- TOTP one-time-password policy settings, and the `CONFIGURE_TOTP` required
+  action enabled as a default action so every account enrols an authenticator
+  and the provider's conditional-OTP browser flow challenges later sign-ins.
+
+Production deployments must apply equivalent lockout, password, and MFA
+settings in the approved identity-provider configuration; the realm file is the
+development reference, not a production secret store.
+
 ## Sign-out and device access
 
 Each device performs its own OIDC sign-in. A device's local authenticated state
