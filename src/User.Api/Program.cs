@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using User.Domain.Entities;
@@ -84,6 +86,37 @@ public partial class Program
                 .RequireAssertion(context => HasScope(context.User, "users.write")));
         });
 
+        var writePermitLimit = builder.Configuration.GetValue("RateLimiting:WritePermitLimit", 10);
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(RateLimitPolicies.Writes, context =>
+            {
+                // Budget per authenticated account, with an address fallback
+                // for callers that have not authenticated yet.
+                var partitionKey = context.User.FindFirst("sub")?.Value
+                    ?? context.Connection.RemoteIpAddress?.ToString()
+                    ?? "anonymous";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = writePermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    });
+            });
+            options.OnRejected = (rejection, _) =>
+            {
+                rejection.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("User.Api.RateLimiting")
+                    .LogWarning(
+                        "Write rate limit rejected a request for {Path}.",
+                        rejection.HttpContext.Request.Path);
+                return ValueTask.CompletedTask;
+            };
+        });
+
         var clientOrigin = builder.Environment.IsDevelopment()
             ? "http://localhost:5173"
             : builder.Configuration["Cors:ClientOrigin"]
@@ -106,6 +139,7 @@ public partial class Program
         app.UseSecurityHeaders();
         app.UseCors("Client");
         app.UseAuthentication();
+        app.UseRateLimiter();
         app.UseAuthorization();
         app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
         app.MapControllers();

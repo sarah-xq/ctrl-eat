@@ -35,7 +35,8 @@ public sealed class UserProfileApiTests : IDisposable
     private WebApplicationFactory<Program> OpenApi(
         IProfilePictureStorage? storageService = null,
         string? environment = null,
-        ILoggerProvider? loggerProvider = null) => new WebApplicationFactory<Program>()
+        ILoggerProvider? loggerProvider = null,
+        Dictionary<string, string>? settings = null) => new WebApplicationFactory<Program>()
         .WithWebHostBuilder(builder =>
         {
             if (environment is not null)
@@ -48,6 +49,11 @@ public sealed class UserProfileApiTests : IDisposable
             builder.UseSetting("Authentication:Audience", Audience);
             builder.UseSetting("Cors:ClientOrigin", "https://client.example.test");
             builder.UseSetting("ProfilePictures:StoragePath", pictureDirectory);
+            foreach (var setting in settings ?? [])
+            {
+                builder.UseSetting(setting.Key, setting.Value);
+            }
+
             builder.ConfigureTestServices(services =>
             {
                 if (loggerProvider is not null)
@@ -125,6 +131,47 @@ public sealed class UserProfileApiTests : IDisposable
         Assert.Contains(
             "max-age=",
             Assert.Single(response.Headers.GetValues("Strict-Transport-Security")));
+    }
+
+    [Fact]
+    public async Task WriteRoutesAreRateLimitedPerAccount()
+    {
+        using var host = OpenApi(settings: new Dictionary<string, string>
+        {
+            ["RateLimiting:WritePermitLimit"] = "3"
+        });
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.PutAsJsonAsync(
+                    "/api/users/me/calorie-goal",
+                    new { calorieGoal = 2000 + attempt })).StatusCode);
+        }
+
+        Assert.Equal(
+            HttpStatusCode.TooManyRequests,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 2100 })).StatusCode);
+
+        using (var upload = PictureUpload(TestImages.Jpeg()))
+        {
+            Assert.Equal(
+                HttpStatusCode.TooManyRequests,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        // Another account keeps its own write budget.
+        UseToken(client, Token(subject: "bob"));
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 1900 })).StatusCode);
     }
 
     [Fact]
