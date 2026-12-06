@@ -123,7 +123,8 @@ is not committed when the image write fails, or vice versa.
 | --- | --- |
 | Authentication | Missing, malformed, expired, wrong issuer, wrong audience, wrong signature, and valid tokens |
 | Authorization | Missing scope `403`, valid scope success, cross-user read/update denial |
-| Domain validation | Positive-value and future image-format/size validation |
+| Domain validation | Positive-value checks; image format, size, and structural parsing that rejects malformed or spoofed content |
+| Image replacement recovery | Failed replacement returns a safe error and the previously saved bytes and metadata remain readable |
 | Integration | API status codes, response contracts, persistence, and dependency failures |
 | Contracts | Service/image-storage request and response compatibility and error responses |
 | Cross-device | Device A upload, independent Device B sign-in, shared profile retrieval, and cross-user denial |
