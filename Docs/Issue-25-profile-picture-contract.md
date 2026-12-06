@@ -61,8 +61,8 @@ The profile-picture implementation will use authenticated routes under
 
 | Operation | Policy | Success | Main failures |
 | --- | --- | --- | --- |
-| `PUT /api/users/me/profile-picture` | `users.write` | `200`/profile reference | `400`, `401`, `403`, `502` |
-| `GET /api/users/me/profile-picture` | `users.read` | `200` private image | `401`, `403`, `404`, `502` |
+| `PUT /api/users/me/profile-picture` | `users.write` | `200`/profile reference | `400`, `401`, `403`, `429`, `503` |
+| `GET /api/users/me/profile-picture` | `users.read` | `200` private image | `401`, `403`, `404`, `503` |
 
 Exact response bodies and HTTP status choices are frozen by issue #26. An
 unsupported or invalid upload returns `400` and does not update the profile or

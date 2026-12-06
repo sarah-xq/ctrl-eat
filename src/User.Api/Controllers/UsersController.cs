@@ -91,7 +91,7 @@ public sealed class UsersController(
         }
         catch (ProfilePictureStorageException)
         {
-            return StatusCode(StatusCodes.Status502BadGateway,
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "Profile picture storage is unavailable." });
         }
     }
@@ -117,7 +117,7 @@ public sealed class UsersController(
         }
         catch
         {
-            return StatusCode(StatusCodes.Status502BadGateway,
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { error = "Profile picture storage is unavailable." });
         }
 
@@ -133,6 +133,13 @@ public sealed class UsersController(
             ProfilePictureFormat.WebP => "image/webp",
             _ => throw new InvalidOperationException("Unsupported profile-picture format.")
         };
+
+        // The image is account-private: never let a browser or proxy reuse it
+        // for another caller, and never let a client re-interpret its bytes.
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Vary"] = "Authorization";
+        Response.Headers.ContentDisposition = "inline";
         return File(stream, contentType);
     }
 

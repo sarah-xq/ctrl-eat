@@ -382,6 +382,32 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task PrivatePictureResponseIsNotCacheable()
+    {
+        using var host = OpenApi();
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        using (var upload = PictureUpload(TestImages.Jpeg()))
+        {
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        using var image = await client.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        var cacheControl = Assert.Single(image.Headers.GetValues("Cache-Control"));
+        Assert.Contains("private", cacheControl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no-store", cacheControl, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("nosniff", Assert.Single(image.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Contains(
+            "Authorization",
+            Assert.Single(image.Headers.GetValues("Vary")),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FiveMebibyteUploadIsAcceptedAndOneByteOverIsRejected()
     {
         using var host = OpenApi();
@@ -453,7 +479,7 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
-    public async Task StorageFailureReturnsSafeBadGatewayWithoutSecretDetails()
+    public async Task StorageFailureReturnsSafeServiceUnavailableWithoutSecretDetails()
     {
         var storage = new FailingProfilePictureStorage();
         using var host = OpenApi(storage);
@@ -466,7 +492,7 @@ public sealed class UserProfileApiTests : IDisposable
         upload.Add(file, "file", "profile.jpg");
 
         using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
-        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("storage-secret", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("account-key", body, StringComparison.OrdinalIgnoreCase);
@@ -502,7 +528,7 @@ public sealed class UserProfileApiTests : IDisposable
             replacementUpload.Add(file, "file", "profile.jpg");
             using var failed = await client.PutAsync(
                 "/api/users/me/profile-picture", replacementUpload);
-            Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
             Assert.DoesNotContain(
                 "storage-secret",
                 await failed.Content.ReadAsStringAsync(),
