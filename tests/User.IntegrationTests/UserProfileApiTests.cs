@@ -389,36 +389,47 @@ public sealed class UserProfileApiTests : IDisposable
         UseToken(deviceB, deviceBToken);
         UseToken(otherUser, Token(subject: "other-user"));
 
-        var jpeg = TestImages.Jpeg();
-        using var upload = new MultipartFormDataContent();
-        var file = new ByteArrayContent(jpeg);
-        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        upload.Add(file, "file", "profile.jpg");
+        // Each account uploads distinct bytes in a distinct format, so a read
+        // can only match if it came from that account's own saved object.
+        var firstAccountImage = TestImages.Jpeg();
+        var secondAccountImage = TestImages.Png();
 
-        using var uploaded = await deviceA.PutAsync("/api/users/me/profile-picture", upload);
-        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        using (var upload = PictureUpload(firstAccountImage))
+        {
+            using var uploaded = await deviceA.PutAsync("/api/users/me/profile-picture", upload);
+            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        }
 
         using var deviceBRead = await deviceB.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.OK, deviceBRead.StatusCode);
-        Assert.Equal(jpeg, await deviceBRead.Content.ReadAsByteArrayAsync());
+        Assert.Equal("image/jpeg", deviceBRead.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(firstAccountImage, await deviceBRead.Content.ReadAsByteArrayAsync());
 
         using var otherRead = await otherUser.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.NotFound, otherRead.StatusCode);
 
-        using var otherUpload = new MultipartFormDataContent();
-        var otherFile = new ByteArrayContent(jpeg);
-        otherFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        otherUpload.Add(otherFile, "file", "profile.jpg");
-        using var deniedUpload = await otherUser.PutAsync(
-            "/api/users/me/profile-picture",
-            otherUpload);
-        Assert.Equal(HttpStatusCode.OK, deniedUpload.StatusCode);
+        using (var otherUpload = PictureUpload(secondAccountImage, "image/png"))
+        {
+            using var secondUpload = await otherUser.PutAsync(
+                "/api/users/me/profile-picture",
+                otherUpload);
+            Assert.Equal(HttpStatusCode.OK, secondUpload.StatusCode);
+        }
 
+        using var otherReadAgain = await otherUser.GetAsync("/api/users/me/profile-picture");
+        Assert.Equal(HttpStatusCode.OK, otherReadAgain.StatusCode);
+        Assert.Equal("image/png", otherReadAgain.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(secondAccountImage, await otherReadAgain.Content.ReadAsByteArrayAsync());
+
+        // The first account's independent session still sees its own image.
         using var deviceBImageAgain = await deviceB.GetAsync("/api/users/me/profile-picture");
         Assert.Equal(HttpStatusCode.OK, deviceBImageAgain.StatusCode);
+        Assert.Equal("image/jpeg", deviceBImageAgain.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(firstAccountImage, await deviceBImageAgain.Content.ReadAsByteArrayAsync());
 
         using var deviceAImageAgain = await deviceA.GetAsync("/api/users/me/profile-picture");
-        Assert.Equal(jpeg, await deviceAImageAgain.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.OK, deviceAImageAgain.StatusCode);
+        Assert.Equal(firstAccountImage, await deviceAImageAgain.Content.ReadAsByteArrayAsync());
     }
 
     public void Dispose()
