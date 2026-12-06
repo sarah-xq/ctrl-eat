@@ -21,6 +21,7 @@ span.field-validation-error { color: #b42318; font-size: .9rem; }
 .plan-list { display: grid; gap: 1rem; }
 .plan-card, .empty-state { padding: 1rem; border: 1px solid #d6dde5; border-radius: 6px; background: white; }
 .plan-card h2, .page-heading h1 { margin-top: 0; }
+.profile-picture-preview { display: block; width: 10rem; height: 10rem; object-fit: cover; border-radius: 50%; }
 .plan-form fieldset { display: grid; gap: .8rem; padding: 1rem; border: 1px solid #d6dde5; }
 .snack-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .8rem; align-items: end; padding: .8rem 0; border-bottom: 1px solid #d6dde5; }
 .validation-summary:empty { display: none; }

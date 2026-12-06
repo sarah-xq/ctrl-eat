@@ -13,6 +13,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Ingredients");
     options.Conventions.AuthorizeFolder("/Recipes");
     options.Conventions.AuthorizeFolder("/MealPlans");
+    options.Conventions.AuthorizeFolder("/Users");
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("IngredientApi", client =>
@@ -85,6 +86,19 @@ builder.Services.AddHttpClient("DailyMealPlanApi", client =>
     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
 });
 builder.Services.AddScoped<DailyMealPlanApiClient>();
+builder.Services.AddHttpClient("UserApi", client =>
+{
+    var baseUrl = builder.Configuration["UserApi:BaseUrl"]
+        ?? throw new InvalidOperationException("UserApi:BaseUrl is required.");
+    if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var apiUri)
+        || apiUri.Scheme is not ("http" or "https")
+        || (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing") && apiUri.Scheme != Uri.UriSchemeHttps))
+    {
+        throw new InvalidOperationException("UserApi:BaseUrl must be an HTTPS URL outside Development and Testing.");
+    }
+    client.BaseAddress = apiUri;
+});
+builder.Services.AddScoped<UserApiClient>();
 
 var authority = builder.Configuration["Authentication:Authority"]
     ?? throw new InvalidOperationException("Authentication:Authority is required.");
