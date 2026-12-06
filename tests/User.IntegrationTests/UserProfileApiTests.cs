@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -409,6 +410,49 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task UnhandledFailuresReturnProblemDetailsWithoutInternalDetail()
+    {
+        var logger = new CollectingLoggerProvider();
+        using var host = OpenApi(
+            new UnexpectedProfilePictureStorage(),
+            environment: "Production",
+            loggerProvider: logger);
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        using var upload = PictureUpload(TestImages.Jpeg());
+        using var response = await client.PutAsync("/api/users/me/profile-picture", upload);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("internal-secret-detail", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("traceId", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task AuthenticationFailuresAreLoggedWithoutTokenContent()
+    {
+        var logger = new CollectingLoggerProvider();
+        using var host = OpenApi(loggerProvider: logger);
+        using var client = host.CreateClient();
+        using var forged = RSA.Create(2048);
+        var token = Token(otherKey: forged);
+        UseToken(client, token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.GetAsync("/api/users/me")).StatusCode);
+
+        var warnings = logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ToArray();
+        Assert.NotEmpty(warnings);
+        Assert.Contains(
+            warnings,
+            entry => entry.Message.Contains("authentication failed", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(warnings, entry => entry.Message.Contains(token, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task StorageFailureReturnsSafeBadGatewayWithoutSecretDetails()
     {
         var storage = new FailingProfilePictureStorage();
@@ -537,6 +581,55 @@ public sealed class UserProfileApiTests : IDisposable
         {
             Directory.Delete(pictureDirectory, recursive: true);
         }
+    }
+
+    private sealed class CollectingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<(LogLevel Level, string Message)> entries = new();
+
+        public IReadOnlyCollection<(LogLevel Level, string Message)> Entries => entries;
+
+        public ILogger CreateLogger(string categoryName) => new Collector(this);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collector(CollectingLoggerProvider owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter) =>
+                owner.entries.Enqueue((logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed class UnexpectedProfilePictureStorage : IProfilePictureStorage
+    {
+        public Task<ProfilePictureReference> StoreAsync(
+            string accountKey,
+            ProfilePictureUpload upload,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(
+                "internal-secret-detail: unexpected provider response");
+
+        public Task<Stream?> OpenReadAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException(
+                "internal-secret-detail: unexpected provider response");
+
+        public Task DeleteAsync(
+            ProfilePictureReference picture,
+            CancellationToken cancellationToken) =>
+            Task.CompletedTask;
     }
 
     private sealed class FailingAfterFirstWriteStorage(IProfilePictureStorage inner)

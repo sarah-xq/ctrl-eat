@@ -34,6 +34,9 @@ public partial class Program
                 ?? throw new InvalidOperationException("ProfilePictures:StoragePath is required outside Development.");
         builder.Services.AddSingleton<IProfilePictureStorage>(
             new LocalProfilePictureStorage(Path.GetFullPath(pictureStoragePath)));
+        builder.Services.AddProblemDetails(options =>
+            options.CustomizeProblemDetails = context =>
+                context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier);
         builder.Services.AddControllers();
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -67,6 +70,24 @@ public partial class Program
                             || string.IsNullOrWhiteSpace(context.Principal.FindFirst("sub")?.Value))
                         {
                             context.Fail("The token must contain iss and sub claims.");
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                    OnAuthenticationFailed = context =>
+                    {
+                        AuthenticationLog(context.HttpContext).LogWarning(
+                            "Bearer token authentication failed: {Failure}.",
+                            context.Exception.GetType().Name);
+                        return Task.CompletedTask;
+                    },
+                    OnChallenge = context =>
+                    {
+                        if (context.AuthenticateFailure is not null)
+                        {
+                            AuthenticationLog(context.HttpContext).LogWarning(
+                                "Protected request challenged after failed authentication for {Path}.",
+                                context.Request.Path.ToString());
                         }
 
                         return Task.CompletedTask;
@@ -136,6 +157,7 @@ public partial class Program
             app.UseHttpsRedirection();
         }
 
+        app.UseExceptionHandler();
         app.UseSecurityHeaders();
         app.UseCors("Client");
         app.UseAuthentication();
@@ -145,6 +167,11 @@ public partial class Program
         app.MapControllers();
         app.Run();
     }
+
+    private static ILogger AuthenticationLog(HttpContext context) =>
+        context.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("User.Api.Authentication");
 
     private static bool HasScope(ClaimsPrincipal user, string requiredScope) =>
         user.Claims
