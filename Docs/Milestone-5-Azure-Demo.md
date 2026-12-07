@@ -20,7 +20,7 @@ Suggested speaking cue for Louis-Félix: “The meal plan stores its own date an
 
 ## Fallback recording
 
-Record one successful run of the same journey against the Azure URL. Start from sign-in with the credentials hidden or edit out credential entry. Include the saved plan, the required-date check, the HTTPS health response and a redacted resource inventory. Play the file through once and keep a copy on a second device. If the live demo fails, identify the part shown from the recording.
+[Watch or download the team fallback on Azure DevOps](https://dev.azure.com/6260136/Ctrl-Eat/_git/Ctrl-Eat?path=/Docs/presentation/milestone-5-fallback.mp4&version=GBfeature%2Fmilestone-5-aspire-azure). The captioned MP4 shows the deployed app saving a 150-calorie breakfast, keeping it after refresh, rejecting a missing date, preserving the plan after cancel, and returning HTTP 200 from the public health endpoint. It begins after sign-in. Download it to a second device before class. Zachary shows the Azure inventory separately during the live demo.
 
 ## Architecture and service ownership
 
@@ -65,3 +65,5 @@ flowchart LR
 - [Networking and teardown instructions](Milestone-5-Phase-4A6-Azure-Networking.md). Keep resources available through the demo and follow the documented teardown after the instructor releases the environment.
 - [GitHub integration PR #60](https://github.com/sarah-xq/ctrl-eat/pull/60) and [successful CI run](https://github.com/sarah-xq/ctrl-eat/actions/runs/47721735704) for the tested branch. The PR says the live Azure deployment uses the earlier December 6 revision.
 - The December 7 public smoke check reached Keycloak and returned HTTP 200 with `{"status":"ok"}` from Razor `/health`. The December 6 audit records that the deployment owner signed in and reached all six API-backed areas.
+
+- [December 7 GitHub Actions run](https://github.com/sarah-xq/ctrl-eat/actions/runs/47773702432) on commit 04b6a33 passed both jobs. The local solution run passed 384 tests across 17 test projects. The Azure recording used the already deployed release.
