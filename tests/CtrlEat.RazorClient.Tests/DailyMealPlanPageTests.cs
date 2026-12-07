@@ -182,6 +182,18 @@ public sealed class DailyMealPlanPageTests
     }
 
     [Fact]
+    public async Task FailedEditLoadOffersRetryBeforeRenderingAnEditor()
+    {
+        var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.ServiceUnavailable));
+        var model = DailyMealPlanTestSupport.CreateEditModel(DailyMealPlanTestSupport.CreateClient(handler));
+        model.Id = 9;
+
+        Assert.IsType<PageResult>(await model.OnGetAsync(CancellationToken.None));
+        Assert.True(model.LoadFailed);
+        Assert.Equal("GET", Assert.Single(handler.Requests).Method);
+    }
+
+    [Fact]
     public async Task UnauthorizedEditDisplaysSessionErrorWithoutChallenge()
     {
         var handler = new RecordingHandler(new RecordedResponse("{}", HttpStatusCode.Unauthorized));

@@ -2,7 +2,13 @@
 
 December 6, 2026. The deployed demo and local Aspire flow passed their checks. Submission readiness still depends on getting the deployment fixes into the reviewed branch and confirming the course’s CI and submission requirements. The Azure audit used read-only operations.
 
-## Verified results
+## December 7 update
+
+The December 6 results below describe the deployed version. The final branch adds a retry screen when an existing meal plan cannot load, account-level limits on profile writes, NuGet lock files and Dependabot configuration. A local run passed 384 tests in 17 projects after these changes. The earlier GitHub Actions run on revision aab0957 passed the .NET and frontend builds. These changes still need separate deployment verification before being described as live.
+
+The final slide deck is [Milestone 5 PowerPoint](presentation/milestone-5.pptx). The [demo script](Milestone-5-Azure-Demo.md) covers the team recording and who drives each part.
+
+## December 6 verified results
 
 | Area | Result |
 | --- | --- |

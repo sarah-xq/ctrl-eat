@@ -22,6 +22,12 @@
     <div class="alert" role="alert">Ingredient choices could not be loaded: @Model.IngredientOptionsError</div>
 }
 
+@if (Model.LoadFailed)
+{
+    <a asp-page="/MealPlans/Edit" asp-route-id="@Model.Id">Retry loading this plan</a>
+    return;
+}
+
 <form method="post" class="plan-form">
     <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
 

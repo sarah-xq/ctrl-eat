@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using System.Net.Mime;
 using User.Api.Security;
@@ -26,6 +27,7 @@ public sealed class UsersController(
 
     [HttpPut("me/calorie-goal")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
+    [EnableRateLimiting(RateLimitPolicies.Writes)]
     public async Task<ActionResult<CalorieGoalResponse>> SetCalorieGoal(
         [FromBody] CalorieGoalRequest? request,
         CancellationToken ct)
@@ -46,6 +48,7 @@ public sealed class UsersController(
 
     [HttpPut("me/profile-picture")]
     [Authorize(Policy = SecurityPolicies.UsersWrite)]
+    [EnableRateLimiting(RateLimitPolicies.Writes)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaximumMultipartRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaximumMultipartRequestBytes)]

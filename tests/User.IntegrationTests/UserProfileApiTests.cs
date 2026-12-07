@@ -81,6 +81,44 @@ public sealed class UserProfileApiTests : IDisposable
     }
 
     [Fact]
+    public async Task WriteRoutesAreRateLimitedPerAccount()
+    {
+        using var host = OpenApi().WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:WritePermitLimit", "3"));
+        using var client = host.CreateClient();
+        UseToken(client, Token(subject: "alice"));
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.PutAsJsonAsync(
+                    "/api/users/me/calorie-goal",
+                    new { calorieGoal = 2000 + attempt })).StatusCode);
+        }
+
+        Assert.Equal(
+            HttpStatusCode.TooManyRequests,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 2100 })).StatusCode);
+
+        using (var upload = CreateUpload(CreateImage("image/jpeg"), "image/jpeg"))
+        {
+            Assert.Equal(
+                HttpStatusCode.TooManyRequests,
+                (await client.PutAsync("/api/users/me/profile-picture", upload)).StatusCode);
+        }
+
+        // Another account keeps its own write budget.
+        UseToken(client, Token(subject: "bob"));
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await client.PutAsJsonAsync(
+                "/api/users/me/calorie-goal",
+                new { calorieGoal = 1900 })).StatusCode);
+    }
+
+    [Fact]
     public async Task PublicHealthAndInvalidBearerRequests()
     {
         using var host = OpenApi();

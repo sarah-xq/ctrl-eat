@@ -20,6 +20,7 @@ public sealed class EditModel(
     public string? Error { get; private set; }
     public string? IngredientOptionsError { get; private set; }
     public string? RecipeOptionsError { get; private set; }
+    public bool LoadFailed { get; private set; }
     public bool IsEditing => Id.HasValue;
     public IReadOnlyList<IngredientResponse> AvailableIngredients { get; private set; } = [];
     public IReadOnlyList<RecipeResponse> AvailableRecipes { get; private set; } = [];
@@ -45,9 +46,11 @@ public sealed class EditModel(
             }
             catch (DailyMealPlanApiException exception)
             {
+                LoadFailed = true;
                 Error = exception.StatusCode == (int)HttpStatusCode.Forbidden
                     ? "You are not allowed to read this meal plan."
                     : exception.Message;
+                return Page();
             }
         }
 
