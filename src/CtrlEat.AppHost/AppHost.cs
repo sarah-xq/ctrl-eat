@@ -14,8 +14,13 @@ var storageLocationIngredientSecret = builder.AddParameter("storage-location-ing
 var groceryListIngredientSecret = builder.AddParameter("grocery-list-ingredient-client-secret", secret: true);
 var dailyMealPlanDependencySecret = builder.AddParameter("daily-meal-plan-dependency-client-secret", secret: true);
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", secret: true);
-var postgresAdminPassword = builder.AddParameter("postgres-admin-password", secret: true);
-var postgresAdminUsername = builder.AddParameter("postgres-admin-username", "ctrleatadmin");
+var localPostgresPasswordConfigured = isLocalRun
+    && !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:local-postgres-admin-password"]);
+var postgresAdminPassword = builder.AddParameter(
+    localPostgresPasswordConfigured ? "local-postgres-admin-password" : "postgres-admin-password", secret: true);
+var postgresAdminUsername = builder.AddParameter(
+    isLocalRun ? "local-postgres-admin-username" : "postgres-admin-username",
+    isLocalRun ? "postgres" : "ctrleatadmin");
 var ingredientsDatabasePassword = builder.AddParameter("ingredients-db-password", secret: true);
 var recipesDatabasePassword = builder.AddParameter("recipes-db-password", secret: true);
 var storageLocationsDatabasePassword = builder.AddParameter("storage-locations-db-password", secret: true);
