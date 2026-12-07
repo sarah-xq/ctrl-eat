@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using User.Domain.Entities;
 using User.Api.Security;
 using User.Api.Services;
 using User.Data;
@@ -11,6 +14,7 @@ public partial class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
         var authority = builder.Configuration["Authentication:Authority"]
             ?? throw new InvalidOperationException("Authentication:Authority is required.");
         var audience = builder.Configuration["Authentication:Audience"]
@@ -19,11 +23,21 @@ public partial class Program
             ?? !(builder.Environment.IsDevelopment()
                 && Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri)
                 && authorityUri.Host is "localhost" or "127.0.0.1" or "::1");
+        var databaseProvider = builder.Configuration["Database:Provider"] ?? "Sqlite";
+        var connectionString = builder.Configuration.GetConnectionString("User");
 
         builder.Services.AddDbContext<UserDbContext>(options =>
-            options.UseSqlite(builder.Configuration.GetConnectionString("User")));
+            UserDatabaseOptions.Configure(options, databaseProvider, connectionString));
+        builder.Services.AddHealthChecks().AddDbContextCheck<UserDbContext>("database");
         builder.Services.AddScoped<UserProfileRepository>();
         builder.Services.AddScoped<UserProfileService>();
+        builder.Services.AddScoped<UserProfilePictureService>();
+        var pictureStoragePath = builder.Environment.IsDevelopment()
+            ? builder.Configuration["ProfilePictures:StoragePath"] ?? "profile-pictures"
+            : builder.Configuration["ProfilePictures:StoragePath"]
+                ?? throw new InvalidOperationException("ProfilePictures:StoragePath is required outside Development.");
+        builder.Services.AddSingleton<IProfilePictureStorage>(
+            new LocalProfilePictureStorage(Path.GetFullPath(pictureStoragePath)));
         builder.Services.AddControllers();
 
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -37,6 +51,7 @@ public partial class Program
                 {
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateIssuer = true,
                     ValidIssuer = authority.TrimEnd('/'),
                     ValidateAudience = true,
@@ -73,6 +88,37 @@ public partial class Program
                 .RequireAssertion(context => HasScope(context.User, "users.write")));
         });
 
+        var writePermitLimit = builder.Configuration.GetValue("RateLimiting:WritePermitLimit", 10);
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(RateLimitPolicies.Writes, context =>
+            {
+                // Budget per authenticated account, with an address fallback
+                // for callers that have not authenticated yet.
+                var partitionKey = context.User.FindFirst("sub")?.Value
+                    ?? context.Connection.RemoteIpAddress?.ToString()
+                    ?? "anonymous";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = writePermitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    });
+            });
+            options.OnRejected = (rejection, _) =>
+            {
+                rejection.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("User.Api.RateLimiting")
+                    .LogWarning(
+                        "Write rate limit rejected a request for {Path}.",
+                        rejection.HttpContext.Request.Path);
+                return ValueTask.CompletedTask;
+            };
+        });
+
         var clientOrigin = builder.Environment.IsDevelopment()
             ? "http://localhost:5173"
             : builder.Configuration["Cors:ClientOrigin"]
@@ -89,7 +135,8 @@ public partial class Program
         app.UseCors("Client");
         app.UseAuthentication();
         app.UseAuthorization();
-        app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+        app.UseRateLimiter();
+        app.MapDefaultEndpoints();
         app.MapControllers();
         app.Run();
     }

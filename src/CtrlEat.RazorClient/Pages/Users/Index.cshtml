@@ -1,0 +1,69 @@
+@page
+@model CtrlEat.RazorClient.Pages.Users.IndexModel
+@{
+    ViewData["Title"] = "User profile";
+}
+
+<div class="page-heading">
+    <div><h1>User profile</h1></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <div class="alert error" role="alert">
+        @Model.Error
+        @if (Model.SignInRequired)
+        {
+            <p><a href="/login">Sign in again</a> to reconnect your account.</p>
+        }
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.Success))
+{
+    <div class="alert" role="status">@Model.Success</div>
+}
+
+<section class="plan-card" aria-labelledby="profile-heading">
+    <h2 id="profile-heading">Your information</h2>
+    <dl>
+        <dt>Name</dt><dd>@(Model.DisplayName ?? "Not provided by the sign-in provider")</dd>
+        <dt>Email</dt><dd>@(Model.Email ?? "Not provided by the sign-in provider")</dd>
+        <dt>Current calorie goal</dt>
+        @if (Model.Profile is null && Model.Error is not null)
+        {
+            <dd>Unavailable</dd>
+        }
+        else if (Model.Profile?.CalorieGoal is int goal)
+        {
+            <dd>@goal calories</dd>
+        }
+        else
+        {
+            <dd>No goal saved</dd>
+        }
+    </dl>
+</section>
+
+<section class="plan-card" aria-labelledby="picture-heading">
+    <h2 id="picture-heading">Profile picture</h2>
+    <img class="profile-picture-preview" src="@Url.Page("/Users/Index", "ProfilePicture")" alt="Your profile picture"
+         onerror="this.hidden = true; this.nextElementSibling.hidden = false;" />
+    <p hidden>No profile picture uploaded.</p>
+    <p>JPEG, PNG, or WebP. Maximum size: 5 MiB.</p>
+    <form method="post" enctype="multipart/form-data" asp-page-handler="UploadProfilePicture" class="plan-form">
+        <label asp-for="ProfilePictureFile">Choose a picture</label>
+        <input asp-for="ProfilePictureFile" type="file" accept="image/jpeg,image/png,image/webp" />
+        <span asp-validation-for="ProfilePictureFile" class="field-validation-error"></span>
+        <button type="submit">Upload picture</button>
+    </form>
+</section>
+
+<section class="plan-card" aria-labelledby="goal-heading">
+    <h2 id="goal-heading">Daily calorie goal</h2>
+    <form method="post" asp-page-handler="UpdateCalorieGoal" class="plan-form">
+        <label asp-for="CalorieGoal">Calories per day</label>
+        <input asp-for="CalorieGoal" type="number" min="1" step="1" />
+        <span asp-validation-for="CalorieGoal" class="field-validation-error"></span>
+        <button type="submit">Save goal</button>
+    </form>
+</section>

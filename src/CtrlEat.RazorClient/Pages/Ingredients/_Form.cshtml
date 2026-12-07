@@ -1,0 +1,7 @@
+@model CtrlEat.RazorClient.Pages.Ingredients.FormModel
+<div asp-validation-summary="All" class="alert"></div>
+<label asp-for="Input.Name"></label><input asp-for="Input.Name" /><span asp-validation-for="Input.Name"></span>
+<label asp-for="Input.FoodGroup"></label><input asp-for="Input.FoodGroup" /><span asp-validation-for="Input.FoodGroup"></span>
+<label asp-for="Input.Calories"></label><input asp-for="Input.Calories" type="number" min="0" step="0.01" /><span asp-validation-for="Input.Calories"></span>
+<label asp-for="Input.ExpiryDate"></label><input asp-for="Input.ExpiryDate" type="date" /><span asp-validation-for="Input.ExpiryDate"></span>
+<button type="submit">@Model.SubmitLabel</button> <a class="button secondary" asp-page="Index">Cancel</a>

@@ -1,0 +1,44 @@
+@page "{id:int}"
+@model CtrlEat.RazorClient.Pages.Recipes.DetailsModel
+@{
+    ViewData["Title"] = "Recipe Details";
+}
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+@if (Model.Recipe is not null)
+{
+    <h1>@Model.Recipe.Name</h1>
+    <dl>
+        <dt>Author</dt><dd>@(Model.Recipe.Author ?? "Not specified")</dd>
+        <dt>Total time</dt><dd>@Model.Recipe.TotalTimeMinutes minutes</dd>
+        <dt>Cook time</dt><dd>@Model.Recipe.CookTimeMinutes minutes</dd>
+        <dt>Total calories</dt><dd>@Model.Recipe.TotalCalories</dd>
+        <dt>Description</dt><dd>@(string.IsNullOrWhiteSpace(Model.Recipe.Description) ? "No description" : Model.Recipe.Description)</dd>
+    </dl>
+    <h2>Ingredients</h2>
+    @if (Model.Recipe.Ingredients.Count == 0)
+    {
+        <p>No ingredients listed.</p>
+    }
+    else
+    {
+        <ul>
+        @foreach (var ingredient in Model.Recipe.Ingredients)
+        {
+            <li>
+                @if (ingredient.IngredientAvailable)
+                {
+                    <strong>@ingredient.IngredientName</strong> <span>(@ingredient.FoodGroup)</span>
+                }
+                else
+                {
+                    <strong>Unavailable ingredient</strong>
+                }
+                <span> — @ingredient.Quantity @ingredient.Unit; @ingredient.CaloriesPerUnit calories per unit</span>
+            </li>
+        }
+        </ul>
+    }
+    <a class="button" asp-page="Edit" asp-route-id="@Model.Recipe.Id">Edit</a>
+    <a class="button danger" asp-page="Delete" asp-route-id="@Model.Recipe.Id">Delete</a>
+}
+<a asp-page="Index">Back to recipes</a>

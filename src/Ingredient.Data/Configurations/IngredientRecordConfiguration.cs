@@ -1,0 +1,40 @@
+using Ingredient.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Ingredient.Data.Configurations;
+
+public sealed class IngredientRecordConfiguration : IEntityTypeConfiguration<IngredientRecord>
+{
+    private static readonly ValueConverter<DateTime, long> UtcTicksConverter = new(
+        value => value.Ticks,
+        ticks => new DateTime(ticks, DateTimeKind.Utc));
+
+    private static readonly ValueConverter<DateTime?, long?> NullableUtcTicksConverter = new(
+        value => value.HasValue ? value.Value.Ticks : null,
+        ticks => ticks.HasValue ? new DateTime(ticks.Value, DateTimeKind.Utc) : null);
+
+    public void Configure(EntityTypeBuilder<IngredientRecord> builder)
+    {
+        builder.ToTable("Ingredients");
+        builder.HasKey(ingredient => ingredient.Id);
+
+        builder.Property(ingredient => ingredient.Id)
+            .ValueGeneratedOnAdd();
+        builder.Property(ingredient => ingredient.Name)
+            .IsRequired();
+        builder.Property(ingredient => ingredient.FoodGroup)
+            .IsRequired();
+        builder.Property(ingredient => ingredient.ExpiryDate)
+            .HasConversion(NullableUtcTicksConverter);
+        builder.Property(ingredient => ingredient.Calories)
+            .IsRequired();
+        builder.Property(ingredient => ingredient.CreatedAt)
+            .HasConversion(UtcTicksConverter)
+            .IsRequired();
+        builder.Property(ingredient => ingredient.UpdatedAt)
+            .HasConversion(UtcTicksConverter)
+            .IsRequired();
+    }
+}

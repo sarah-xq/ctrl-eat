@@ -1,0 +1,19 @@
+@page "{id:int}"
+@model CtrlEat.RazorClient.Pages.Ingredients.DetailsModel
+@{
+    ViewData["Title"] = "Ingredient Details";
+}
+@if (Model.ErrorMessage is not null) { <div class="alert" role="alert">@Model.ErrorMessage</div> }
+@if (Model.Ingredient is not null)
+{
+    <h1>@Model.Ingredient.Name</h1>
+    <dl>
+        <dt>Food group</dt><dd>@Model.Ingredient.FoodGroup</dd>
+        <dt>Calories</dt><dd>@Model.Ingredient.Calories</dd>
+        <dt>Expiry date</dt><dd>@(Model.Ingredient.ExpiryDate?.ToString("yyyy-MM-dd") ?? "Not set")</dd>
+        <dt>Created</dt><dd>@Model.Ingredient.CreatedAt</dd>
+    </dl>
+    <a class="button" asp-page="Edit" asp-route-id="@Model.Ingredient.Id">Edit</a>
+    <a class="button danger" asp-page="Delete" asp-route-id="@Model.Ingredient.Id">Delete</a>
+}
+<a asp-page="Index">Back to ingredients</a>

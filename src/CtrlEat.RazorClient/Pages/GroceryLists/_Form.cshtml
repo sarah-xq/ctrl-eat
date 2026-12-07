@@ -1,0 +1,17 @@
+@model CtrlEat.RazorClient.Pages.GroceryLists.FormModel
+<div asp-validation-summary="ModelOnly" class="alert"></div>
+<label asp-for="Input.Date">Date</label><input asp-for="Input.Date" type="date" /><span asp-validation-for="Input.Date"></span>
+<label asp-for="Input.IngredientIds">Ingredients (optional)</label>
+<select asp-for="Input.IngredientIds" multiple size="8">
+    @if (Model.AvailableIngredients.Count == 0)
+    {
+        <option disabled>No ingredients available</option>
+    }
+    @foreach (var ingredient in Model.AvailableIngredients)
+    {
+        <option value="@ingredient.Id">@ingredient.Name (@ingredient.FoodGroup)</option>
+    }
+</select>
+<span asp-validation-for="Input.IngredientIds"></span>
+@if (Model.IngredientOptionsError is not null) { <div class="alert" role="alert">Ingredient choices could not be loaded: @Model.IngredientOptionsError</div> }
+<button type="submit">@Model.SubmitLabel</button> <a class="button secondary" asp-page="Index">Cancel</a>
