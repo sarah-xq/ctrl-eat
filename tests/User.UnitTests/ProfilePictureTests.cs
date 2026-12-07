@@ -19,6 +19,14 @@ public class ProfilePictureTests
             ProfilePictureRules.Validate(new ProfilePictureUpload("image/webp", TestImages.WebP())));
     }
 
+    [Fact]
+    public void OnePixelExtendedWebPIsAccepted()
+    {
+        var image = Convert.FromBase64String("UklGRjgAAABXRUJQVlA4WAoAAAAAAAAAAAAAAAAAVlA4IBoAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==");
+        Assert.Equal(ProfilePictureFormat.WebP,
+            ProfilePictureRules.Validate(new ProfilePictureUpload("image/webp", image)));
+    }
+
     [Theory]
     [InlineData("image/gif")]
     [InlineData("text/plain")]

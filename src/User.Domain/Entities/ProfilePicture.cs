@@ -353,14 +353,15 @@ public static class ProfilePictureRules
 
         if (chunkType.SequenceEqual("VP8X"u8))
         {
-            if (payload.Length < 10)
+            if (payload.Length != 10)
             {
                 return false;
             }
 
-            var width = payload[4] | (payload[5] << 8) | (payload[6] << 16);
-            var height = payload[7] | (payload[8] << 8) | (payload[9] << 16);
-            return width > 0 && height > 0;
+            // VP8X encodes each canvas dimension minus one.
+            var width = 1L + (payload[4] | (payload[5] << 8) | (payload[6] << 16));
+            var height = 1L + (payload[7] | (payload[8] << 8) | (payload[9] << 16));
+            return width * height <= uint.MaxValue && content.Length > 20 + payload.Length;
         }
 
         return false;
